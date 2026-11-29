@@ -40,6 +40,10 @@ def snapshot(package):
             indent = len(line) - len(line.lstrip())
             type_match = re.match(r"(?:struct|trait) (\w+)", stripped)
             func_match = re.match(r"def (\w+)", stripped)
+            alias = re.match(r"comptime (\w+)\s*=", stripped)
+            if indent == 0 and alias and public(alias[1]):
+                owner = ""
+                declarations.setdefault(f"{path.stem}.{alias[1]}", []).append(stripped)
             if indent == 0 and type_match:
                 owner = type_match[1]
             match = type_match if indent == 0 else func_match
@@ -80,8 +84,8 @@ def snapshot(package):
         }
     )
     return {
-        "compiler": "1.1.0",
-        "api_version": "0.1",
+        "compiler": "1.2.0",
+        "api_version": "0.2",
         "exports": exports,
         "declarations": {k: sorted(v) for k, v in sorted(declarations.items())},
     }

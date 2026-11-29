@@ -226,6 +226,62 @@ def main():
             "hardware_execution": False,
             "assembly_sha256": hashlib.sha256(output.read_bytes()).hexdigest(),
         }
+        fp64 = BUILD / f"gpu-float64-{arch}.s"
+        run(
+            [
+                MOJO,
+                "build",
+                *compiler_flags,
+                "--Werror",
+                "--emit",
+                "asm",
+                "--target-accelerator",
+                arch,
+                "-I",
+                include,
+                ROOT / "tests/gpu_float64.mojo",
+                "-o",
+                fp64,
+            ],
+            f"gpu-float64-compile-{arch}",
+            timeout=600,
+        )
+        code = fp64.read_text()
+        if (
+            f".target {arch}" not in code
+            or ".entry " not in code
+            or "add.f64" not in code
+        ):
+            raise RuntimeError(f"Missing Float64 GPU arithmetic: {arch}")
+        nvidia[arch]["float64_assembly_sha256"] = hashlib.sha256(
+            fp64.read_bytes()
+        ).hexdigest()
+        rows = BUILD / f"gpu-rows-{arch}.s"
+        run(
+            [
+                MOJO,
+                "build",
+                *compiler_flags,
+                "--Werror",
+                "--emit",
+                "asm",
+                "--target-accelerator",
+                arch,
+                "-I",
+                include,
+                ROOT / "tests/gpu_rows.mojo",
+                "-o",
+                rows,
+            ],
+            f"gpu-rows-compile-{arch}",
+            timeout=600,
+        )
+        code = rows.read_text()
+        if f".target {arch}" not in code or code.count(".entry ") != 2:
+            raise RuntimeError(f"Missing device row kernels: {arch}")
+        nvidia[arch]["row_assembly_sha256"] = hashlib.sha256(
+            rows.read_bytes()
+        ).hexdigest()
     report = {
         "mojo": compiler,
         "platform": platform.platform(),
@@ -267,12 +323,40 @@ def main():
             [executable, transforms, tensors], "gpu-references-run", timeout=600
         )
         print(output, flush=True)
+        run(
+            [
+                MOJO,
+                "run",
+                *compiler_flags,
+                "--Werror",
+                "-I",
+                include,
+                ROOT / "tests/gpu_rows.mojo",
+            ],
+            "gpu-rows-run",
+            timeout=600,
+        )
+        report["indexed_rows"] = "native GPU contracts passed"
         if (
             args.require_api
             and f"API: {args.require_api}" not in output.splitlines()[0]
         ):
             raise RuntimeError("The requested GPU backend was not executed")
         if "API: cuda" in output.splitlines()[0]:
+            run(
+                [
+                    MOJO,
+                    "run",
+                    *compiler_flags,
+                    "--Werror",
+                    "-I",
+                    include,
+                    ROOT / "tests/gpu_float64.mojo",
+                ],
+                "gpu-float64-cuda",
+                timeout=600,
+            )
+            report["float64_cuda"] = "hardware precision contracts passed"
             report["cuda_devices"] = run(
                 [
                     "nvidia-smi",

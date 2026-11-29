@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 henlamp
 # SPDX-License-Identifier: MIT
 
-"""Portable Float32 kernels; host-validated, compact Int64 metadata."""
+"""Precision-specialized kernels with compact Int64 metadata."""
 
 from max.gpu import global_idx
 from std.memory import Pointer
@@ -33,10 +33,10 @@ def _offset[
 
 
 def _transform[
-    kind: Reduction, reducing: Bool, narrow: Bool
+    kind: Reduction, reducing: Bool, narrow: Bool, dtype: DType = .float32
 ](
-    source: Pointer[Float32, MutAnyOrigin],
-    destination: Pointer[Float32, MutAnyOrigin],
+    source: Pointer[Scalar[dtype], MutAnyOrigin],
+    destination: Pointer[Scalar[dtype], MutAnyOrigin],
     metadata: Pointer[Int64, MutAnyOrigin],
     count: Int64,
 ):
@@ -49,9 +49,9 @@ def _transform[
     var total = Int(metadata[unsafe_offset=3])
     comptime if reducing:
         if total == 0:
-            var empty = Float32(1 if kind == .prod else 0)
+            var empty = Scalar[dtype](1 if kind == .prod else 0)
             comptime if kind == .mean:
-                empty /= Float32(total)
+                empty /= Scalar[dtype](total)
             destination[unsafe_offset=row] = empty
             return
     var base = Int(metadata[unsafe_offset=2]) + _offset[index_dtype](
@@ -60,23 +60,23 @@ def _transform[
     comptime if not reducing:
         destination[unsafe_offset=row] = source[unsafe_offset=base]
     else:
-        var result = Float32(1 if kind == .prod else 0)
+        var result = Scalar[dtype](1 if kind == .prod else 0)
         for r in range(total):
             var index = base + _offset[index_dtype](
                 r, metadata, 4 + output_rank * 2, reduction_rank
             )
             result = combine[kind](result, source[unsafe_offset=index], r == 0)
         comptime if kind == .mean:
-            result /= Float32(total)
+            result /= Scalar[dtype](total)
         destination[unsafe_offset=row] = result
 
 
 def _contract[
-    narrow: Bool
+    narrow: Bool, dtype: DType = .float32
 ](
-    left: Pointer[Float32, MutAnyOrigin],
-    right: Pointer[Float32, MutAnyOrigin],
-    destination: Pointer[Float32, MutAnyOrigin],
+    left: Pointer[Scalar[dtype], MutAnyOrigin],
+    right: Pointer[Scalar[dtype], MutAnyOrigin],
+    destination: Pointer[Scalar[dtype], MutAnyOrigin],
     metadata: Pointer[Int64, MutAnyOrigin],
     count: Int64,
 ):
@@ -93,7 +93,7 @@ def _contract[
     var left_base = _offset[index_dtype](row, metadata, 3, output_rank, 3, 1)
     var right_base = _offset[index_dtype](row, metadata, 3, output_rank, 3, 2)
     var start = 3 + output_rank * 3
-    var result = Float32(0)
+    var result = Scalar[dtype](0)
     for r in range(reduction_count):
         var li = left_base + _offset[index_dtype](
             r, metadata, start, reduction_rank, 3, 1
@@ -103,3 +103,40 @@ def _contract[
         )
         result += left[unsafe_offset=li] * right[unsafe_offset=ri]
     destination[unsafe_offset=row] = result
+
+
+def _gather_rows[
+    dtype: DType
+](
+    source: Pointer[Scalar[dtype], MutAnyOrigin],
+    destination: Pointer[Scalar[dtype], MutAnyOrigin],
+    indices: Pointer[Int64, MutAnyOrigin],
+    width: Int64,
+    count: Int64,
+):
+    var index = global_idx.x
+    if index < Int(count):
+        var row = Int(indices[unsafe_offset=index // Int(width)])
+        destination[unsafe_offset=index] = source[
+            unsafe_offset=row * Int(width) + index % Int(width)
+        ]
+
+
+def _scatter_rows[
+    dtype: DType
+](
+    source: Pointer[Scalar[dtype], MutAnyOrigin],
+    destination: Pointer[Scalar[dtype], MutAnyOrigin],
+    pairs: Pointer[Int64, MutAnyOrigin],
+    width: Int64,
+    count: Int64,
+):
+    var index = global_idx.x
+    if index < Int(count):
+        var pair = (index // Int(width)) * 2
+        var column = index % Int(width)
+        var source_row = Int(pairs[unsafe_offset=pair])
+        var target_row = Int(pairs[unsafe_offset=pair + 1])
+        destination[unsafe_offset=target_row * Int(width) + column] = source[
+            unsafe_offset=source_row * Int(width) + column
+        ]

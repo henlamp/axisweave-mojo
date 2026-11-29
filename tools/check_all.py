@@ -26,6 +26,7 @@ CHECKS = [
     "check_reductions.py",
     "check_buffers.py",
     "check_properties.py",
+    "check_indexed.py",
     "check_docs.py",
 ]
 
@@ -44,6 +45,10 @@ def main():
         "python-format",
     )
     results = {}
+    run(
+        [MOJO, "run", "--Werror", "-I", ROOT / "src", ROOT / "tests/indexed_rows.mojo"],
+        "indexed-rows",
+    )
     for script in CHECKS:
         print(f"Running {script}", flush=True)
         stamp = time.perf_counter()

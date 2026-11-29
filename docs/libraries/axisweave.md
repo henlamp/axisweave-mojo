@@ -51,6 +51,12 @@ dimensions. Use `List(...)` when an independent mutable copy is needed.
 
 ## Supported surface
 
+`gather_rows`, `scatter_rows_into`, `masked_rows` and `segment_sum` operate on
+contiguous row-major buffers with a positive row width. Gather preserves index
+order, scatter resolves duplicate destinations in source order (last wins), and
+mask selection preserves row order. Segment offsets start at zero, end at the
+row count and may repeat for empty segments. These operations are CPU APIs.
+
 - ASCII named axes, composition, singleton `1`/`()`, ellipsis and scalar tensors.
   Numeric axes above 1 are supported for repeat/reduce, including grouped pooling.
 - Zero-length dimensions and nonnegative dynamic strides, including broadcast

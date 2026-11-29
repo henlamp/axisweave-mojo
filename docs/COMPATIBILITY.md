@@ -1,6 +1,6 @@
 # Compatibility
 
-The source API targets Axisweave on Mojo 1.1.0, macOS ARM64
+The development source API targets Axisweave on Mojo 1.2.0, macOS ARM64
 and Linux x86-64. The compiler version is an exact dependency. A `.mojoc`
 artifact belongs to the compiler that built it; another compiler needs a rebuild
 and its own acceptance run.
@@ -39,10 +39,16 @@ across different execution architectures.
 Float32 rearrange/repeat and sum/mean/min/max/prod. `DeviceEinsum` accepts a binary
 `EinsumRecipe`, including diagonals, ellipsis and broadcasting. Packing, custom
 callbacks, logical/integer operations and contractions with other operand counts
-remain CPU APIs. GPU signatures accept only Float32 buffers; no Float64 narrowing
-or automatic CPU fallback occurs. Apple Float64 remains in the CPU API.
+remain CPU APIs. Explicit `DeviceTransform64` and `DeviceEinsum64`
+target CUDA; the default plan still accepts only Float32 buffers. No narrowing or
+automatic CPU fallback occurs. Apple Float64 remains in the CPU API.
 
-GPU execution requires matching MAX Core (26.6.0 for Mojo 1.1.0), Metal or CUDA.
+`DeviceRows` and `DeviceRows64` upload validated host row indices once. Gather
+reads device buffers; scatter writes disjoint selected rows with deterministic
+last-occurrence semantics. Dynamic device-generated index lists are not yet part
+of this API.
+
+GPU execution requires matching MAX Core (26.7.0 for Mojo 1.2.0), Metal or CUDA.
 Plan construction uploads rank-sized metadata and synchronizes once. Calls accept
 buffers from that exact context and enqueue work without host transfers. Synchronize
 before host access. Input storage must stay unchanged until queued work completes.

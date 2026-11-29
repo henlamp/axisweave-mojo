@@ -20,3 +20,4 @@ from .shapes import parse_shape
 from .contraction import EinsumRecipe, einsum_plan, einsum
 from .mixing import MixRecipe, mix_plan
 from .custom import ReductionValues, reduce_custom, reduce_custom_into
+from .indexed import gather_rows, scatter_rows_into, masked_rows, segment_sum
