@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 henlamp
 # SPDX-License-Identifier: MIT
 
-"""Pattern and shape lowering at compile time, using native Mojo 1.1 values."""
+"""Compile-time pattern and shape lowering."""
 
 from std.collections import Array, Dict, ImmSpan, List, Span
 from .kinds import Operation, Reduction

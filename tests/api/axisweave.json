@@ -79,17 +79,98 @@
     "custom.reduce_custom_into": [
       "def reduce_custom_into[ dtype: DType, source: Origin[mut=False], Reducer: def[d: DType, s: Origin[mut=False], p: Origin[mut=False]]( ReductionValues[d, s, p] ) raises -> Scalar[d], //, ]( recipe: TransformRecipe, values: ImmSpan[Scalar[dtype], source], destination: Span[mut=True, Scalar[dtype], _], reducer: Reducer, ) raises"
     ],
+    "dynamic.DeviceIndexPlan": [
+      "struct DeviceIndexPlan(Movable)"
+    ],
+    "dynamic.DeviceIndexPlan.__init__": [
+      "def __init__(out self, ctx: DeviceContext, rows: Int, count: Int) raises"
+    ],
+    "dynamic.DeviceIndexPlan.gather_into": [
+      "def gather_into[ dtype: DType, // ]( self, source: DeviceBuffer[dtype], output: DeviceBuffer[dtype], width: Int, ) raises"
+    ],
+    "dynamic.DeviceIndexPlan.prepare": [
+      "def prepare(mut self, indices: DeviceBuffer[.int32]) raises"
+    ],
+    "dynamic.DeviceIndexPlan.scatter_into": [
+      "def scatter_into[ dtype: DType, // ]( self, source: DeviceBuffer[dtype], output: DeviceBuffer[dtype], width: Int, ) raises"
+    ],
+    "dynamic.DeviceIndexPlan.status_into": [
+      "def status_into(self, output: DeviceBuffer[.int32]) raises"
+    ],
+    "dynamic.DeviceSegmentPlan": [
+      "struct DeviceSegmentPlan(Movable)"
+    ],
+    "dynamic.DeviceSegmentPlan.__init__": [
+      "def __init__(out self, ctx: DeviceContext, rows: Int, segments: Int) raises"
+    ],
+    "dynamic.DeviceSegmentPlan.mean_into": [
+      "def mean_into[ dtype: DType, // ]( self, source: DeviceBuffer[dtype], output: DeviceBuffer[dtype], width: Int, ) raises"
+    ],
+    "dynamic.DeviceSegmentPlan.prepare": [
+      "def prepare(mut self, offsets: DeviceBuffer[.int32]) raises"
+    ],
+    "dynamic.DeviceSegmentPlan.status_into": [
+      "def status_into(self, output: DeviceBuffer[.int32]) raises"
+    ],
+    "dynamic.DeviceSegmentPlan.sum_into": [
+      "def sum_into[ dtype: DType, // ]( self, source: DeviceBuffer[dtype], output: DeviceBuffer[dtype], width: Int, ) raises"
+    ],
     "gpu.DeviceEinsum": [
       "comptime DeviceEinsum = TypedDeviceEinsum[.float32]"
     ],
     "gpu.DeviceEinsum64": [
       "comptime DeviceEinsum64 = TypedDeviceEinsum[.float64]"
     ],
+    "gpu.DeviceMaskPlan": [
+      "struct DeviceMaskPlan(Movable)"
+    ],
+    "gpu.DeviceMaskPlan.__init__": [
+      "def __init__(out self, ctx: DeviceContext, rows: Int) raises"
+    ],
+    "gpu.DeviceMaskPlan.count_into": [
+      "def count_into(self, destination: DeviceBuffer[.int32]) raises"
+    ],
+    "gpu.DeviceMaskPlan.gather_affine_into": [
+      "def gather_affine_into[ dtype: DType, // ]( self, source: DeviceBuffer[dtype], destination: DeviceBuffer[dtype], scale: DeviceBuffer[dtype], bias: DeviceBuffer[dtype], width: Int, ) raises"
+    ],
+    "gpu.DeviceMaskPlan.gather_into": [
+      "def gather_into[ dtype: DType, // ]( self, source: DeviceBuffer[dtype], destination: DeviceBuffer[dtype], width: Int, ) raises"
+    ],
+    "gpu.DeviceMaskPlan.indices_into": [
+      "def indices_into(self, destination: DeviceBuffer[.int32]) raises"
+    ],
+    "gpu.DeviceMaskPlan.scatter_into": [
+      "def scatter_into[ dtype: DType, // ]( self, source: DeviceBuffer[dtype], destination: DeviceBuffer[dtype], width: Int, ) raises"
+    ],
+    "gpu.DeviceMaskPlan.select": [
+      "def select(mut self, mask: DeviceBuffer[.uint8]) raises"
+    ],
+    "gpu.DeviceMaskReplay": [
+      "struct DeviceMaskReplay(Movable)"
+    ],
+    "gpu.DeviceMaskReplay.__init__": [
+      "def __init__( out self, ctx: DeviceContext, mask: DeviceBuffer[.uint8], source: DeviceBuffer[.float32], destination: DeviceBuffer[.float32], width: Int, *, capture: Bool = False, ) raises"
+    ],
+    "gpu.DeviceMaskReplay.backend": [
+      "def backend(self) -> String"
+    ],
+    "gpu.DeviceMaskReplay.count_into": [
+      "def count_into(self, destination: DeviceBuffer[.int32]) raises"
+    ],
+    "gpu.DeviceMaskReplay.replay": [
+      "def replay(mut self) raises"
+    ],
     "gpu.DeviceRows": [
       "comptime DeviceRows = TypedDeviceRows[.float32]"
     ],
     "gpu.DeviceRows64": [
       "comptime DeviceRows64 = TypedDeviceRows[.float64]"
+    ],
+    "gpu.DeviceSegments": [
+      "comptime DeviceSegments = TypedDeviceSegments[.float32]"
+    ],
+    "gpu.DeviceSegments64": [
+      "comptime DeviceSegments64 = TypedDeviceSegments[.float64]"
     ],
     "gpu.DeviceTransform": [
       "comptime DeviceTransform = TypedDeviceTransform[.float32]"
@@ -116,7 +197,8 @@
       "struct TypedDeviceRows[dtype: DType](Copyable)"
     ],
     "gpu.TypedDeviceRows.__init__": [
-      "def __init__( out self, ctx: DeviceContext, rows: Int, width: Int, indices: ImmSpan[Int, _], ) raises"
+      "def __init__( out self, ctx: DeviceContext, rows: Int, width: Int, indices: ImmSpan[Int, _], ) raises",
+      "def __init__( out self, ctx: DeviceContext, width: Int, mask: ImmSpan[Bool, _] ) raises"
     ],
     "gpu.TypedDeviceRows.gather": [
       "def gather( self, source: DeviceBuffer[Self.dtype] ) raises -> DeviceBuffer[Self.dtype]"
@@ -127,6 +209,18 @@
     "gpu.TypedDeviceRows.scatter_into": [
       "def scatter_into( self, source: DeviceBuffer[Self.dtype], destination: DeviceBuffer[Self.dtype], ) raises"
     ],
+    "gpu.TypedDeviceSegments": [
+      "struct TypedDeviceSegments[dtype: DType](Copyable)"
+    ],
+    "gpu.TypedDeviceSegments.__init__": [
+      "def __init__( out self, ctx: DeviceContext, rows: Int, width: Int, offsets: ImmSpan[Int, _], ) raises"
+    ],
+    "gpu.TypedDeviceSegments.execute": [
+      "def execute( self, source: DeviceBuffer[Self.dtype] ) raises -> DeviceBuffer[Self.dtype]"
+    ],
+    "gpu.TypedDeviceSegments.execute_into": [
+      "def execute_into( self, source: DeviceBuffer[Self.dtype], destination: DeviceBuffer[Self.dtype], ) raises"
+    ],
     "gpu.TypedDeviceTransform": [
       "struct TypedDeviceTransform[dtype: DType](Copyable)"
     ],
@@ -135,6 +229,9 @@
     ],
     "gpu.TypedDeviceTransform.execute": [
       "def execute( self, source: DeviceBuffer[Self.dtype] ) raises -> DeviceBuffer[Self.dtype]"
+    ],
+    "gpu.TypedDeviceTransform.execute_fused_into": [
+      "def execute_fused_into[ epilogue: def(Scalar[Self.dtype]) thin -> Scalar[Self.dtype] ]( self, source: DeviceBuffer[Self.dtype], destination: DeviceBuffer[Self.dtype], ) raises"
     ],
     "gpu.TypedDeviceTransform.execute_into": [
       "def execute_into( self, source: DeviceBuffer[Self.dtype], destination: DeviceBuffer[Self.dtype], ) raises"
@@ -198,6 +295,34 @@
     ],
     "kinds.Reduction.valid": [
       "def valid(self) -> Bool"
+    ],
+    "max_graph.MaskedAffineGather": [
+      "struct MaskedAffineGather"
+    ],
+    "max_graph.MaskedAffineGather.execute": [
+      "def execute[ target: StaticString ]( output: OutputTensor[dtype=DType.float32, rank=2, ...], source: InputTensor[dtype=DType.float32, rank=2, ...], indices: InputTensor[dtype=DType.int32, rank=1, ...], count: InputTensor[dtype=DType.int32, rank=1, ...], scale: InputTensor[dtype=DType.float32, rank=1, ...], bias: InputTensor[dtype=DType.float32, rank=1, ...], ctx: DeviceContext, ) raises"
+    ],
+    "max_ops.MaxDeviceEinsum": [
+      "struct MaxDeviceEinsum(Movable)"
+    ],
+    "max_ops.MaxDeviceEinsum.__init__": [
+      "def __init__(out self, ctx: DeviceContext, recipe: EinsumRecipe) raises"
+    ],
+    "max_ops.MaxDeviceEinsum.backend": [
+      "def backend(self) -> String"
+    ],
+    "max_ops.MaxDeviceEinsum.execute_into": [
+      "def execute_into( self, a: DeviceBuffer[.float32], b: DeviceBuffer[.float32], mut c: DeviceBuffer[.float32], ) raises"
+    ],
+    "max_ops.MaxDeviceEinsum.output_shape": [
+      "def output_shape(self) -> Span[Int, origin_of(self._recipe._sizes)]"
+    ],
+    "max_ops.max_einsum_into": [
+      "def max_einsum_into( recipe: EinsumRecipe, a: ImmSpan[Float32, _], b: ImmSpan[Float32, _], c: Span[mut=True, Float32, _], ) raises"
+    ],
+    "max_ops.max_matmul_into": [
+      "def max_matmul_into[ m: Int, n: Int, k: Int ]( a: ImmSpan[Float32, _], b: ImmSpan[Float32, _], c: Span[mut=True, Float32, _], ) raises",
+      "def max_matmul_into[ m: Int, n: Int, k: Int ]( ctx: DeviceContext, a: DeviceBuffer[.float32], b: DeviceBuffer[.float32], mut c: DeviceBuffer[.float32], ) raises"
     ],
     "mixing.MixRecipe": [
       "struct MixRecipe(Copyable)"

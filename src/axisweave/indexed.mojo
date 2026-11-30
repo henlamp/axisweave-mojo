@@ -11,10 +11,41 @@ def _rows(length: Int, width: Int) raises -> Int:
     return length // width
 
 
+def _row_extent(rows: Int, width: Int) raises -> Int:
+    if rows < 0 or width <= 0 or rows > 9223372036854775807 // width:
+        raise Error("Invalid row dimensions or extent overflow")
+    return rows * width
+
+
+@inline(.always)
+def _validate_index(index: Int, rows: Int) raises:
+    if index < 0 or index >= rows:
+        raise Error("Row index out of bounds")
+
+
 def _validate_indices(indices: ImmSpan[Int, _], rows: Int) raises:
-    for i in range(len(indices)):
-        if indices[i] < 0 or indices[i] >= rows:
-            raise Error("Row index out of bounds")
+    for index in indices:
+        _validate_index(index, rows)
+
+
+def _mask_indices(mask: ImmSpan[Bool, _]) -> List[Int]:
+    var indices = List[Int]()
+    for row in range(len(mask)):
+        if mask[row]:
+            indices.append(row)
+    return indices^
+
+
+def _validate_offsets(offsets: ImmSpan[Int, _], rows: Int) raises:
+    if (
+        len(offsets) == 0
+        or offsets[0] != 0
+        or offsets[len(offsets) - 1] != rows
+    ):
+        raise Error("Segment offsets must cover every source row")
+    for i in range(1, len(offsets)):
+        if offsets[i] < offsets[i - 1] or offsets[i] > rows:
+            raise Error("Segment offsets must be nondecreasing")
 
 
 def gather_rows[
@@ -25,9 +56,17 @@ def gather_rows[
     """Gather whole rows in index order; duplicates are allowed."""
     var rows = _rows(len(source), width)
     _validate_indices(indices, rows)
-    if len(indices) > 9223372036854775807 // width:
-        raise Error("Gather output size overflows Int")
-    var output = List[Scalar[dtype]](length=len(indices) * width, fill=0)
+    return _gather_rows(source, indices, width)
+
+
+def _gather_rows[
+    dtype: DType, //
+](
+    source: ImmSpan[Scalar[dtype], _], indices: ImmSpan[Int, _], width: Int
+) raises -> List[Scalar[dtype]]:
+    var output = List[Scalar[dtype]](
+        length=_row_extent(len(indices), width), fill=0
+    )
     for row in range(len(indices)):
         _copy_block(
             source, Span(output), indices[row] * width, row * width, width
@@ -62,11 +101,8 @@ def masked_rows[
     """Compact rows in stable input order."""
     if _rows(len(source), width) != len(mask):
         raise Error("Mask length does not match source rows")
-    var indices = List[Int]()
-    for row in range(len(mask)):
-        if mask[row]:
-            indices.append(row)
-    return gather_rows(source, ImmSpan(indices), width)
+    var indices = _mask_indices(mask)
+    return _gather_rows(source, ImmSpan(indices), width)
 
 
 def segment_sum[
@@ -80,19 +116,9 @@ def segment_sum[
         dtype.is_floating_point()
     ), "Segment sums require floating point"
     var rows = _rows(len(source), width)
-    if (
-        len(offsets) == 0
-        or offsets[0] != 0
-        or offsets[len(offsets) - 1] != rows
-    ):
-        raise Error("Segment offsets must cover every source row")
-    for i in range(1, len(offsets)):
-        if offsets[i] < offsets[i - 1] or offsets[i] > rows:
-            raise Error("Segment offsets must be nondecreasing")
+    _validate_offsets(offsets, rows)
     var count = len(offsets) - 1
-    if count > 9223372036854775807 // width:
-        raise Error("Segment output size overflows Int")
-    var result = List[Scalar[dtype]](length=count * width, fill=0)
+    var result = List[Scalar[dtype]](length=_row_extent(count, width), fill=0)
     for i in range(count):
         for row in range(offsets[i], offsets[i + 1]):
             for col in range(width):

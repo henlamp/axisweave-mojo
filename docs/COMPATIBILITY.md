@@ -43,10 +43,39 @@ remain CPU APIs. Explicit `DeviceTransform64` and `DeviceEinsum64`
 target CUDA; the default plan still accepts only Float32 buffers. No narrowing or
 automatic CPU fallback occurs. Apple Float64 remains in the CPU API.
 
-`DeviceRows` and `DeviceRows64` upload validated host row indices once. Gather
-reads device buffers; scatter writes disjoint selected rows with deterministic
-last-occurrence semantics. Dynamic device-generated index lists are not yet part
-of this API.
+`DeviceRows` and `DeviceRows64` upload validated host row indices or masks once.
+Gather reads device buffers; scatter writes disjoint selected rows with
+deterministic last-occurrence semantics. `DeviceSegments` and `DeviceSegments64`
+sum contiguous segments using host offsets.
+
+`DeviceMaskPlan` compacts device UInt8 masks into stable Int32 indices and a
+device count using preallocated scan buffers. Gather/scatter operate on fixed
+row capacity; unused gather rows are zero. `count_into` and `indices_into`
+copy metadata into caller-owned device buffers. `axisweave.dynamic.DeviceIndexPlan`
+and `DeviceSegmentPlan` snapshot arbitrary Int32 indices/offsets on-device.
+Invalid metadata sets status 1 and prevents all destination writes; status 0
+means valid. Duplicate scatter targets use the last index. Empty segments sum
+and average to zero. `execute_fused_into` accepts a stateless compile-time Mojo
+scalar function fused into transform/reduction output.
+
+`axisweave.max_ops.max_matmul_into[m,n,k]` explicitly uses MAX's TileTensor
+matmul with positive compile-time dimensions and exact Float32 buffers. GPU
+execution permits MAX's default multiply precision, which can differ from
+generic contractions. It performs no implicit CPU fallback.
+
+`max_einsum_into` and `MaxDeviceEinsum` select dense MAX matmul for canonical
+two-operand matrix plans with positive runtime dimensions; other layouts use
+the generic contraction. This is an explicit opt-in to MAX's math policy.
+`DeviceMaskPlan.gather_affine_into` fuses compaction and per-feature affine
+normalization. `DeviceMaskReplay` binds fixed allocations and can capture the
+scan/gather sequence on CUDA. Metal uses ordered dispatch; requesting capture
+on it raises. Native CUDA replay remains a hardware qualification gate.
+
+Full MAX Graph users can load the Axisweave package as a custom extension and
+invoke `axisweave_masked_affine_gather`. It accepts device tensors for source,
+indices, selected count, feature scale and bias. Invalid index/count data and
+unused output rows yield zero rather than out-of-range memory access. The core
+library only requires MAX Core; the Graph consumer uses the matching full MAX runtime.
 
 GPU execution requires matching MAX Core (26.7.0 for Mojo 1.2.0), Metal or CUDA.
 Plan construction uploads rank-sized metadata and synchronizes once. Calls accept

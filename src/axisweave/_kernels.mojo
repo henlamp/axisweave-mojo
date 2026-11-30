@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 henlamp
 # SPDX-License-Identifier: MIT
 
-"""Mojo 1.1 CPU kernels with explicit captures and typed specialization.
+"""CPU kernels with explicit captures and typed specialization.
 
 Unchecked pointer access is internal and follows the public span-length checks.
 Rows, affine extents and vector tails are derived from a validated recipe.

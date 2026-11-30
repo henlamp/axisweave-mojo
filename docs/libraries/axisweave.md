@@ -1,6 +1,6 @@
 # Axisweave
 
-Native CPU tensor layouts, packing, named contractions and linear inference for Mojo 1.1.
+Named-axis tensor layouts, packing, reductions and contractions in Mojo.
 The pattern vocabulary follows [einops](https://github.com/arogozhnikov/einops).
 Axisweave is an independent implementation with explicit buffers and ownership.
 
@@ -55,7 +55,8 @@ dimensions. Use `List(...)` when an independent mutable copy is needed.
 contiguous row-major buffers with a positive row width. Gather preserves index
 order, scatter resolves duplicate destinations in source order (last wins), and
 mask selection preserves row order. Segment offsets start at zero, end at the
-row count and may repeat for empty segments. These operations are CPU APIs.
+row count and may repeat for empty segments. The GPU row and segment plans
+upload host indices, masks or offsets once while keeping tensor values on-device.
 
 - ASCII named axes, composition, singleton `1`/`()`, ellipsis and scalar tensors.
   Numeric axes above 1 are supported for repeat/reduce, including grouped pooling.
@@ -344,7 +345,7 @@ def main() raises:
 ```
 
 Callbacks declare ordinary `raises`, matching checked row indexing. Captured
-state uses Mojo 1.1's runtime closure syntax. Storage, metadata, destination
+state uses runtime closure syntax. Storage, metadata, destination
 length and overlap errors are checked before the callback runs. If the callback
 raises after earlier rows completed, those rows remain written; the failing row
 is not assigned. The allocating form returns no partial result on failure.
@@ -358,7 +359,19 @@ outlive their source and plan. Callable reductions currently use dynamic plans.
 Import `DeviceTransform` and `DeviceEinsum` from `axisweave.gpu` and construct them
 with a `max.gpu.host.DeviceContext` plus the corresponding CPU plan. Both expose
 `output_shape()`, allocating `execute(...)` and caller-output `execute_into(...)`.
-Transforms take one Float32 `DeviceBuffer`; binary contractions take two.
+Transforms take one `DeviceBuffer`; binary contractions take two. The default
+plans use Float32; `DeviceTransform64` and `DeviceEinsum64` require CUDA.
+`DeviceRows` and `DeviceSegments` use host indices, masks or offsets and keep
+tensor values on the device. Their `64` variants also require CUDA.
+`DeviceMaskPlan(ctx, rows)` accepts device UInt8 masks via `select(mask)` and
+provides fixed-capacity gather/scatter, count and index output without host
+readback. Reuse the plan for successive masks on the same context.
+`axisweave.max_ops.max_matmul_into[m,n,k]` uses MAX's CPU/GPU TileTensor kernels
+for explicit dense Float32 multiplication.
+`MaxDeviceEinsum(ctx, recipe)` chooses MAX matmul when the named strides match
+a dense matrix product; otherwise it retains generic contraction semantics.
+`gather_affine_into` combines selection with feature scale/bias, and
+`DeviceMaskReplay` reuses a fixed scan/gather queue or CUDA graph.
 The context owns the work queue. Plans retain their metadata; source and output
 buffers remain on device between operations. See [compatibility](../COMPATIBILITY.md#gpu-execution)
 and the executable [sensor pipeline](../../examples/gpu_sensor_features.mojo).

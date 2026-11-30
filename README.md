@@ -32,9 +32,10 @@ def main() raises:
 
 Published 0.1.0 packages use Mojo 1.1.0 on macOS ARM64. Development 0.2.0 targets
 Mojo 1.2.0, MAX Core 26.7.0 and Linux x86-64 alongside macOS ARM64.
-Indexed row selection, scatter and segmented sums complement named-axis CPU operations.
-The GPU API supports explicit Float32 buffers; CUDA Float64 is a new development
-path that still requires hardware qualification. Float64 stays on the CPU on Apple.
+Development adds indexed selection, scatter and segmented sums on CPU and GPU.
+Device masks stay on-device; MAX TileTensor matmul is opt-in.
+Float32 targets Metal and CUDA; CUDA Float64 awaits native qualification.
+Float64 on Apple uses the CPU.
 See the [GPU sensor example](examples/gpu_sensor_features.mojo).
 Framework adapters and autograd are outside the API.
 

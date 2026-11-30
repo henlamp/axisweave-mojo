@@ -1,8 +1,8 @@
 # Validation
 
-Native macOS ARM64 and Linux x86-64 checks cover Mojo 1.1.0 and
-1.2.0.dev2026100905. Development 0.2.0 also builds Conda packages and runs fresh
-Pixi consumers on both platforms: [native checks](https://github.com/henlamp/axisweave-mojo/actions/runs/38909412932).
+Run `uv run python tools/check_all.py` on the target platform with Mojo 1.2.0.
+The [earlier native checks](https://github.com/henlamp/axisweave-mojo/actions/runs/38909412932)
+cover the recorded macOS/Linux sources, compilers and fresh Pixi consumers.
 
 Checks compare einops/NumPy results, shapes, aliases, reductions and lifetime rejection.
 Executable examples and installed consumers are checked separately.
@@ -11,18 +11,31 @@ Exact source identities, compiler versions and reports: [CI artifacts](https://g
 `uv run python tools/check_gpu.py --require-api metal` requires real Apple GPU
 execution and compares Float32 against CPU and independently generated NumPy/einops
 fixtures, including strided/empty tensors, aliases and queued lifetimes. The sensor
-pipeline checks device-resident composition; Float64 CPU precision and Float64 GPU
-rejection are tested separately. `--compile-only` checks both index widths of all seven kernels for
+pipeline checks device-resident composition; row gather/scatter, mask and segment
+tests cover Float32 and CUDA Float64. Float64 on Metal remains unsupported.
+The mask tests cover empty, partial-block and multi-level scan sizes; MAX
+matmul tests compare CPU/GPU kernels with independent scalar multiplication.
+`--compile-only` checks both index widths of transform and contraction kernels for
 NVIDIA sm_80/sm_86/sm_90/sm_120 and records that no GPU executed. Normal CI uses this mode.
 The manual GPU workflow requires a registered `metal` or `cuda` self-hosted runner.
 
-The [0.2 Metal check](evidence/020-metal.json) passed 399 transforms, 66 contractions,
-220 rejected inputs and a 256-output sensor pipeline. The [RTX 3070 check](evidence/020-cuda.json)
-passes the same cases using the native Linux Conda module. It used one CPU core at
-low priority, held the workstation's existing resource lock and ran no benchmarks.
+Historical [Metal](evidence/020-metal.json) and [RTX 3070](evidence/020-cuda.json)
+reports cover Float32 on their recorded source revisions, not later CUDA
+Float64 or indexed kernels. Requalify the current source before release.
 
 `tests/gpu-verification.json` records current input hashes and hardware identity;
 `tests/gpu-benchmark.json` separates warmed GPU execution from transfers and CPU
 execution. Timings require `--benchmark`, have no pass threshold and imply no general speedup.
 Use `--arch sm_86 --compiler-threads 1` for focused checks. Shared hosts still need
 their own resource reservation and limits.
+
+Run `uv run mojo run --Werror -I src tests/max_matmul_benchmark.mojo` for a warmed
+generic-einsum/MAX matmul comparison on the current device.
+`tests/gpu_mask_benchmark.mojo` compares separate gather/affine with fused
+execution using identical device buffers and outputs. Replay tests exercise
+ordered Metal dispatch and CUDA capture on a CUDA host.
+`uv run --with max==26.7.0 python tools/check_max_graph.py` checks the registered
+operator on CPU and the available GPU against NumPy, including invalid indices.
+Pass `--extension PATH` to test a precompiled Axisweave module.
+`tests/gpu_dynamic_benchmark.mojo` measures device-metadata preparation and
+subsequent index/segment execution; timings exclude host transfers.

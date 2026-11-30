@@ -3,8 +3,8 @@
 from max.gpu.host import DeviceContext
 from std.collections import ImmSpan, Span, List
 from std.testing import assert_equal, assert_true
-from axisweave import gather_rows, scatter_rows_into
-from axisweave.gpu import DeviceRows
+from axisweave import gather_rows, scatter_rows_into, masked_rows, segment_sum
+from axisweave.gpu import DeviceRows, DeviceSegments
 
 
 def main() raises:
@@ -29,6 +29,41 @@ def main() raises:
     with source.map_to_host() as host:
         for i in range(len(values)):
             assert_equal(host[i], values[i])
+    var mask: List[Bool] = [False, True, False, True]
+    var masked = DeviceRows(ctx, 2, ImmSpan(mask)).gather(source)
+    var masked_expected = masked_rows(ImmSpan(values), ImmSpan(mask), 2)
+    with masked.map_to_host() as host:
+        for i in range(len(masked_expected)):
+            assert_equal(host[i], masked_expected[i])
+    var offsets: List[Int] = [0, 1, 1, 4]
+    var segments = DeviceSegments(ctx, 4, 2, ImmSpan(offsets))
+    var sums = segments.execute(source)
+    var expected_sums = segment_sum(ImmSpan(values), ImmSpan(offsets), 2)
+    with sums.map_to_host() as host:
+        for i in range(len(expected_sums)):
+            assert_equal(host[i], expected_sums[i])
+    var identity_offsets: List[Int] = [0, 1, 2, 3, 4]
+    var identity = DeviceSegments(ctx, 4, 2, ImmSpan(identity_offsets))
+    var alias_rejected = False
+    try:
+        identity.execute_into(source, source)
+    except:
+        alias_rejected = True
+    assert_true(alias_rejected)
+    var zero_source = ctx.enqueue_create_buffer[.float32](0)
+    var empty_offsets: List[Int] = [0, 0]
+    var empty_segment = DeviceSegments(ctx, 0, 2, ImmSpan(empty_offsets))
+    var zero_sum = empty_segment.execute(zero_source)
+    with zero_sum.map_to_host() as host:
+        assert_equal(host[0], 0)
+        assert_equal(host[1], 0)
+    offsets[1] = 5
+    var invalid_offsets = False
+    try:
+        _ = DeviceSegments(ctx, 4, 2, ImmSpan(offsets))
+    except:
+        invalid_offsets = True
+    assert_true(invalid_offsets)
     var empty_indices = List[Int]()
     var empty = DeviceRows(ctx, 4, 2, ImmSpan(empty_indices))
     var no_rows = empty.gather(source)
@@ -41,4 +76,4 @@ def main() raises:
     except:
         rejected = True
     assert_true(rejected)
-    print("PASS device row gather/scatter")
+    print("PASS device row gather/scatter, masks and segment sums")

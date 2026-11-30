@@ -49,6 +49,17 @@ def main():
         [MOJO, "run", "--Werror", "-I", ROOT / "src", ROOT / "tests/indexed_rows.mojo"],
         "indexed-rows",
     )
+    run(
+        [
+            MOJO,
+            "run",
+            "--Werror",
+            "-I",
+            ROOT / "src",
+            ROOT / "tests/max_matmul_cpu.mojo",
+        ],
+        "max-matmul-cpu",
+    )
     for script in CHECKS:
         print(f"Running {script}", flush=True)
         stamp = time.perf_counter()

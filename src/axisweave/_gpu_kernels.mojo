@@ -32,8 +32,17 @@ def _offset[
     return Int(result)
 
 
+@inline(.always)
+def _identity_value[dtype: DType](value: Scalar[dtype]) -> Scalar[dtype]:
+    return value
+
+
 def _transform[
-    kind: Reduction, reducing: Bool, narrow: Bool, dtype: DType = .float32
+    kind: Reduction,
+    reducing: Bool,
+    narrow: Bool,
+    dtype: DType = .float32,
+    epilogue: def(Scalar[dtype]) thin -> Scalar[dtype] = _identity_value[dtype],
 ](
     source: Pointer[Scalar[dtype], MutAnyOrigin],
     destination: Pointer[Scalar[dtype], MutAnyOrigin],
@@ -52,13 +61,13 @@ def _transform[
             var empty = Scalar[dtype](1 if kind == .prod else 0)
             comptime if kind == .mean:
                 empty /= Scalar[dtype](total)
-            destination[unsafe_offset=row] = empty
+            destination[unsafe_offset=row] = epilogue(empty)
             return
     var base = Int(metadata[unsafe_offset=2]) + _offset[index_dtype](
         row, metadata, 4, output_rank
     )
     comptime if not reducing:
-        destination[unsafe_offset=row] = source[unsafe_offset=base]
+        destination[unsafe_offset=row] = epilogue(source[unsafe_offset=base])
     else:
         var result = Scalar[dtype](1 if kind == .prod else 0)
         for r in range(total):
@@ -68,7 +77,7 @@ def _transform[
             result = combine[kind](result, source[unsafe_offset=index], r == 0)
         comptime if kind == .mean:
             result /= Scalar[dtype](total)
-        destination[unsafe_offset=row] = result
+        destination[unsafe_offset=row] = epilogue(result)
 
 
 def _contract[
@@ -140,3 +149,24 @@ def _scatter_rows[
         destination[unsafe_offset=target_row * Int(width) + column] = source[
             unsafe_offset=source_row * Int(width) + column
         ]
+
+
+def _segment_sum[
+    dtype: DType
+](
+    source: Pointer[Scalar[dtype], MutAnyOrigin],
+    destination: Pointer[Scalar[dtype], MutAnyOrigin],
+    offsets: Pointer[Int64, MutAnyOrigin],
+    width: Int64,
+    count: Int64,
+):
+    var index = global_idx.x
+    if index < Int(count):
+        var segment = index // Int(width)
+        var column = index % Int(width)
+        var start = Int(offsets[unsafe_offset=segment])
+        var end = Int(offsets[unsafe_offset=segment + 1])
+        var total = Scalar[dtype](0)
+        for row in range(start, end):
+            total += source[unsafe_offset=row * Int(width) + column]
+        destination[unsafe_offset=index] = total

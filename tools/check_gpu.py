@@ -249,8 +249,9 @@ def main():
         code = fp64.read_text()
         if (
             f".target {arch}" not in code
-            or ".entry " not in code
+            or code.count(".entry ") < 17
             or "add.f64" not in code
+            or "__gpu_selection__sele" not in code
         ):
             raise RuntimeError(f"Missing Float64 GPU arithmetic: {arch}")
         nvidia[arch]["float64_assembly_sha256"] = hashlib.sha256(
@@ -277,11 +278,47 @@ def main():
             timeout=600,
         )
         code = rows.read_text()
-        if f".target {arch}" not in code or code.count(".entry ") != 2:
-            raise RuntimeError(f"Missing device row kernels: {arch}")
+        if f".target {arch}" not in code or code.count(".entry ") != 3:
+            raise RuntimeError(f"Missing device row or segment kernels: {arch}")
         nvidia[arch]["row_assembly_sha256"] = hashlib.sha256(
             rows.read_bytes()
         ).hexdigest()
+        for name, minimum_entries in (
+            ("gpu_mask", 9),
+            ("max_matmul", 1),
+            ("max_dispatch", 3),
+            ("gpu_replay", 5),
+            ("gpu_dynamic", 20),
+        ):
+            artifact = BUILD / f"{name}-{arch}.s"
+            run(
+                [
+                    MOJO,
+                    "build",
+                    *compiler_flags,
+                    "--Werror",
+                    "--emit",
+                    "asm",
+                    "--target-accelerator",
+                    arch,
+                    "-I",
+                    include,
+                    ROOT / f"tests/{name}.mojo",
+                    "-o",
+                    artifact,
+                ],
+                f"{name}-compile-{arch}",
+                timeout=600,
+            )
+            assembly = artifact.read_text()
+            if (
+                f".target {arch}" not in assembly
+                or assembly.count(".entry ") < minimum_entries
+            ):
+                raise RuntimeError(f"Missing {name} device code: {arch}")
+            nvidia[arch][f"{name}_assembly_sha256"] = hashlib.sha256(
+                artifact.read_bytes()
+            ).hexdigest()
     report = {
         "mojo": compiler,
         "platform": platform.platform(),
@@ -337,6 +374,28 @@ def main():
             timeout=600,
         )
         report["indexed_rows"] = "native GPU contracts passed"
+        for name in (
+            "gpu_mask",
+            "max_matmul",
+            "max_dispatch",
+            "gpu_replay",
+            "gpu_dynamic",
+        ):
+            result = run(
+                [
+                    MOJO,
+                    "run",
+                    *compiler_flags,
+                    "--Werror",
+                    "-I",
+                    include,
+                    ROOT / f"tests/{name}.mojo",
+                ],
+                f"{name}-run",
+                timeout=600,
+            )
+            print(result, flush=True)
+            report[name] = "native GPU contracts passed"
         if (
             args.require_api
             and f"API: {args.require_api}" not in output.splitlines()[0]
