@@ -14,7 +14,7 @@ Device-generated index lists and ragged segment offsets with queued validation;
 stateless Mojo epilogues fused into transforms and reductions.
 
 Linux x86-64 Conda packages, native installed-consumer checks and platform-bound
-artifact verification. RTX 3070 Float32 CPU/NumPy parity checks; focused GPU test
+artifact verification. RTX 3070 Float32/Float64 CPU/NumPy parity checks; focused GPU test
 targets and single-thread compilation, with benchmarks now opt-in.
 
 ## 0.1.0

@@ -8,19 +8,8 @@ import statistics
 
 import einops
 import numpy as np
+from _fixtures import append_case, borrowed, mojo_list
 from _support import FIXTURES, MOJO, ROOT, reject, run, source_hash, write_report
-from check import mojo_list
-
-
-def borrowed(scalar, count):
-    return (
-        f"var operands: Array[ImmSpan[{scalar}, origin_of(inputs[0])], {count}] = ["
-        + ",".join(
-            f"ImmSpan[{scalar}, origin_of(inputs[0])](inputs[{i}])"
-            for i in range(count)
-        )
-        + "]"
-    )
 
 
 def main():
@@ -42,9 +31,7 @@ def main():
 
     def function(lines):
         nonlocal count
-        source.append(f"\ndef case_{count}() raises:")
-        source.extend("    " + line for line in lines)
-        count += 1
+        count = append_case(source, count, lines)
 
     for dtype, before, after, trial in itertools.product(
         (np.float32, np.float64), range(3), range(3), range(3)

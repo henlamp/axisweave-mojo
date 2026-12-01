@@ -16,6 +16,7 @@ from .indexed import _row_extent
 from .contraction import EinsumRecipe
 from ._sources import _PairSources
 from .pattern import _product
+from ._cuda_blas import _require_cuda_blas
 
 
 def _dense_shape(recipe: EinsumRecipe) -> Tuple[Int, Int, Int]:
@@ -108,6 +109,8 @@ struct MaxDeviceEinsum(Movable):
         self._generic = None
         if self._shape[0] == 0:
             self._generic = DeviceEinsum(ctx, recipe)
+        else:
+            _require_cuda_blas(ctx)
 
     def backend(self) -> String:
         """Report the selected implementation."""
@@ -199,6 +202,7 @@ def max_matmul_into[
     _validate[m, n, k](len(a), len(b), len(c))
     _require_device_disjoint(a, c)
     _require_device_disjoint(b, c)
+    _require_cuda_blas(ctx)
     var ta = TileTensor(a, row_major[m, k]())
     var tb = TileTensor(b, row_major[k, n]())
     var tc = TileTensor(c, row_major[m, n]())

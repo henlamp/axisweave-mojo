@@ -7,8 +7,9 @@ import json
 
 import einops
 import numpy as np
+from _fixtures import append_case, borrowed
+from _fixtures import typed_list as literal
 from _support import FIXTURES, MOJO, ROOT, reject, run, source_hash, write_report
-from check_reductions import literal
 
 
 def main():
@@ -26,9 +27,7 @@ from axisweave import packing_plan, unpacking_plan, pack, unpack, plan, view, re
 
     def case(lines):
         nonlocal count
-        source.append(f"\ndef case_{count}() raises:")
-        source.extend("    " + line for line in lines)
-        count += 1
+        count = append_case(source, count, lines)
 
     def values(shape, scalar):
         result = rng.integers(0, 2, size=shape).astype(
@@ -59,12 +58,7 @@ from axisweave import packing_plan, unpacking_plan, pack, unpack, plan, view, re
             f"var target = List[{scalar}](length=len(wanted), fill={scalar}())",
             "recipe.pack_into(Span(inputs), Span(target))",
             "assert_equal(target, wanted)",
-            f"var operands: Array[ImmSpan[{scalar}, origin_of(inputs[0])], 3] = ["
-            + ",".join(
-                f"ImmSpan[{scalar}, origin_of(inputs[0])](inputs[{i}])"
-                for i in range(3)
-            )
-            + "]",
+            borrowed(scalar, 3),
             "assert_equal(recipe.pack(Span(operands)), wanted)",
             "recipe.pack_into(Span(operands), Span(target))",
             "assert_equal(target, wanted)",

@@ -1,13 +1,8 @@
-# Axisweave
+# axisweave-mojo
 
-[![CodeQL](https://github.com/henlamp/axisweave-mojo/actions/workflows/codeql.yml/badge.svg)](https://github.com/henlamp/axisweave-mojo/actions/workflows/codeql.yml)
-
-Named-axis tensor operations in native Mojo: rearrange, repeat, reduce,
-pack/unpack and contract. Borrowed views reorder indexing without copying.
+Named-axis tensor operations for Mojo: rearrange, repeat, reduce, pack and contract.
 
 ## Install
-
-With [Pixi](https://pixi.sh):
 
 ```sh
 pixi init my-project
@@ -16,7 +11,9 @@ pixi workspace channel add https://repo.prefix.dev/modular-community https://con
 pixi add axisweave-mojo
 ```
 
-Save as `example.mojo`, then run `pixi run mojo run example.mojo`:
+## Example
+
+Save as `example.mojo`:
 
 ```mojo
 from std.collections import ImmSpan, List
@@ -30,17 +27,20 @@ def main() raises:
     print(transposed.materialize())  # [0, 3, 1, 4, 2, 5]
 ```
 
-Published 0.1.0 packages use Mojo 1.1.0 on macOS ARM64. Development 0.2.0 targets
-Mojo 1.2.0, MAX Core 26.7.0 and Linux x86-64 alongside macOS ARM64.
-Development adds indexed selection, scatter and segmented sums on CPU and GPU.
-Device masks stay on-device; MAX TileTensor matmul is opt-in.
-Float32 targets Metal and CUDA; CUDA Float64 awaits native qualification.
-Float64 on Apple uses the CPU.
-See the [GPU sensor example](examples/gpu_sensor_features.mojo).
-Framework adapters and autograd are outside the API.
+```sh
+pixi run mojo run example.mojo
+```
 
-[API](docs/libraries/axisweave.md) · [Compatibility](docs/COMPATIBILITY.md) ·
-[Checks](docs/VALIDATION.md). Run `uv run python tools/check_all.py` to verify the checkout.
+## Execution
 
-[MIT](LICENSE). Inspired by einops; see [notices](THIRD_PARTY_NOTICES.md)
-and its unchanged [license](UPSTREAM_LICENSE).
+Borrowed views avoid copying tensor elements. CPU and GPU plans support indexed
+gather/scatter, masks and segmented reductions. Device inputs remain on-device.
+Float32 runs on Metal and CUDA; Float64 runs on CPU and CUDA. MAX matmul on
+NVIDIA requires cuBLAS.
+
+Version 0.2.0 targets Mojo 1.2.0 and MAX Core 26.7.0 on macOS ARM64 and Linux x86-64.
+
+[API](docs/libraries/axisweave.md) · [GPU example](examples/gpu_sensor_features.mojo) ·
+[Compatibility](docs/COMPATIBILITY.md) · [Tests](docs/VALIDATION.md).
+
+[MIT](LICENSE). Inspired by einops; see [third-party notices](THIRD_PARTY_NOTICES.md).

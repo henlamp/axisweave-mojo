@@ -69,7 +69,7 @@ the generic contraction. This is an explicit opt-in to MAX's math policy.
 `DeviceMaskPlan.gather_affine_into` fuses compaction and per-feature affine
 normalization. `DeviceMaskReplay` binds fixed allocations and can capture the
 scan/gather sequence on CUDA. Metal uses ordered dispatch; requesting capture
-on it raises. Native CUDA replay remains a hardware qualification gate.
+on it raises. CUDA capture was qualified on RTX 3070.
 
 Full MAX Graph users can load the Axisweave package as a custom extension and
 invoke `axisweave_masked_affine_gather`. It accepts device tensors for source,
@@ -78,28 +78,28 @@ unused output rows yield zero rather than out-of-range memory access. The core
 library only requires MAX Core; the Graph consumer uses the matching full MAX runtime.
 
 GPU execution requires matching MAX Core (26.7.0 for Mojo 1.2.0), Metal or CUDA.
+On CUDA, MAX matmul additionally requires a compatible cuBLAS shared library
+on the runtime library search path. Dense MAX plans check the dependency before
+execution; generic Axisweave kernels do not require it.
 Plan construction uploads rank-sized metadata and synchronizes once. Calls accept
 buffers from that exact context and enqueue work without host transfers. Synchronize
 before host access. Input storage must stay unchanged until queued work completes.
 Exact output lengths and source/output overlap, including sub-buffers, are checked
 before writes. Output grids must fit 2^31-1 blocks of 128 threads. A driver or kernel failure can leave output incomplete.
 
-Apple M4 Pro and NVIDIA RTX 3070 (sm_86) Float32 have CPU/NumPy parity checks.
+Apple M4 Pro Float32 and NVIDIA RTX 3070 (sm_86) Float32/Float64 have native parity checks.
 NVIDIA sm_80/sm_90/sm_120 have compilation checks; execution there remains unverified.
 The RTX 3070 acceptance is a correctness check, not a performance benchmark.
 Floating-point reductions/contractions can differ by rounding between backends;
-NaN and signed-zero rules match the CPU contract. Kernels parallelize output rows;
-large reductions and matrix multiplication are not tuned vendor implementations.
+NaN and signed-zero rules match the CPU contract. Generic kernels parallelize output rows;
+the opt-in dense MAX path uses separate matmul kernels.
 Validated small layouts use 32-bit indexing; larger metadata retains the 64-bit path.
 
 ## Compatibility
 
-Patch releases fix documented behavior without changing signatures, ownership,
-error categories or accepted inputs. Minor releases add compatible public APIs;
-during 0.x development, breaking changes require a new minor version and
-migration instructions. Within 0.1.x, the reviewed contract remains compatible.
-Security fixes may require a compatibility change; publish its impact and migration instructions. Undocumented
-implementation details and internal symbols carry no compatibility promise.
+Patch releases preserve the documented API, ownership and error contracts.
+Breaking changes in 0.x require a new minor version and migration instructions.
+Internal symbols are not public API.
 
 `tests/api` records public declarations and exports. `check_api.py` rejects drift;
 baseline changes require a compatibility review.

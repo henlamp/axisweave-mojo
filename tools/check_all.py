@@ -10,7 +10,7 @@ import time
 
 from _support import (
     MOJO,
-    PACKAGE_NAMES,
+    PACKAGE_NAME,
     ROOT,
     run,
     source_hash,
@@ -20,6 +20,7 @@ from _support import (
 )
 
 CHECKS = [
+    "check_release.py",
     "check_api.py",
     "check.py",
     "check_tensor_features.py",
@@ -48,6 +49,17 @@ def main():
     run(
         [MOJO, "run", "--Werror", "-I", ROOT / "src", ROOT / "tests/indexed_rows.mojo"],
         "indexed-rows",
+    )
+    run(
+        [
+            MOJO,
+            "run",
+            "--Werror",
+            "-I",
+            ROOT / "src",
+            ROOT / "tests/cuda_blas_contracts.mojo",
+        ],
+        "cuda-blas-contracts",
     )
     run(
         [
@@ -87,8 +99,10 @@ def main():
         "seconds": time.perf_counter() - started,
         "verified_inputs": verified_inputs,
         "packages": {
-            name: {"source_sha256": source_hash(name), "files": source_manifest(name)}
-            for name in PACKAGE_NAMES
+            PACKAGE_NAME: {
+                "source_sha256": source_hash(PACKAGE_NAME),
+                "files": source_manifest(PACKAGE_NAME),
+            }
         },
     }
     destination = ROOT / "tests" / ("acceptance-" + args.report + ".json")

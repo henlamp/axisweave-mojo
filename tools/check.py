@@ -9,39 +9,14 @@ import itertools
 import json
 import math
 import subprocess
-import sys
 import warnings
-from pathlib import Path
 
 import einops
 import numpy as np
-from _support import source_hash
+from _fixtures import mojo_list
+from _support import BUILD, FIXTURES, MOJO, PACKAGES, ROOT, source_hash
 
-ROOT = Path(__file__).resolve().parents[1]
-BUILD = ROOT / ".build"
-FIXTURES = BUILD / "fixtures"
-PACKAGES = BUILD / "packages"
-MOJO = Path(sys.executable).parent / "mojo"
 RNG = np.random.default_rng(20261008)
-
-
-def literal(value):
-    value = float(value)
-    if math.isnan(value):
-        return "(Float64(0) / Float64(0))"
-    if math.isinf(value):
-        return "(Float64(%s) / Float64(0))" % ("1" if value > 0 else "-1")
-    return repr(value)
-
-
-def mojo_list(values, element_type="Float64"):
-    return (
-        "["
-        + ", ".join(
-            str(int(v)) if element_type == "Int" else literal(v) for v in values
-        )
-        + "]"
-    )
 
 
 def main():

@@ -8,22 +8,9 @@ import warnings
 
 import einops
 import numpy as np
+from _fixtures import append_case
+from _fixtures import typed_list as literal
 from _support import FIXTURES, MOJO, ROOT, reject, run, source_hash, write_report
-
-
-def literal(values, scalar):
-    if scalar in {"Bool", "Scalar[.bool]"}:
-        return "[" + ",".join("True" if x else "False" for x in values) + "]"
-    if scalar in {"Int32", "Int64", "UInt32", "UInt64"}:
-        return "[" + ",".join(str(int(x)) for x in values) + "]"
-    return (
-        "["
-        + ",".join(
-            f"({scalar}(0)/{scalar}(0))" if np.isnan(x) else repr(float(x))
-            for x in values
-        )
-        + "]"
-    )
 
 
 def main():
@@ -40,9 +27,7 @@ def main():
 
     def case(lines):
         nonlocal cases
-        source.append(f"\ndef case_{cases}() raises:")
-        source.extend("    " + line for line in lines)
-        cases += 1
+        cases = append_case(source, cases, lines)
 
     patterns = [
         ([2, 3], "row col -> row"),

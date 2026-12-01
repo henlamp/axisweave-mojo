@@ -20,14 +20,16 @@ NVIDIA sm_80/sm_86/sm_90/sm_120 and records that no GPU executed. Normal CI uses
 The manual GPU workflow requires a registered `metal` or `cuda` self-hosted runner.
 
 Historical [Metal](evidence/020-metal.json) and [RTX 3070](evidence/020-cuda.json)
-reports cover Float32 on their recorded source revisions, not later CUDA
-Float64 or indexed kernels. Requalify the current source before release.
+reports cover Float32 on their recorded source revisions. Development source
+`bb3e242` passed native RTX 3070 Float32/Float64, indexed kernels, MAX dispatch,
+DeviceGraph replay and Full MAX Graph checks. Requalify the exact release source.
 
 `tests/gpu-verification.json` records current input hashes and hardware identity;
 `tests/gpu-benchmark.json` separates warmed GPU execution from transfers and CPU
 execution. Timings require `--benchmark`, have no pass threshold and imply no general speedup.
 Use `--arch sm_86 --compiler-threads 1` for focused checks. Shared hosts still need
 their own resource reservation and limits.
+On NVIDIA, the matmul tests need cuBLAS available on the runtime library path.
 
 Run `uv run mojo run --Werror -I src tests/max_matmul_benchmark.mojo` for a warmed
 generic-einsum/MAX matmul comparison on the current device.
