@@ -8,6 +8,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import release
+from _support import checked_module, source_hash, source_manifest
 
 
 class ReleaseContracts(unittest.TestCase):
@@ -88,6 +89,7 @@ class ReleaseContracts(unittest.TestCase):
             with (
                 patch.object(release, "verification_manifest", return_value=manifest),
                 patch.object(release, "source_hash", return_value="b" * 64),
+                patch.object(release, "source_manifest", return_value=manifest),
             ):
                 for backend in ("metal", "cuda"):
                     report = {
@@ -98,6 +100,12 @@ class ReleaseContracts(unittest.TestCase):
                         "mojo": "Mojo 1.2.0 (2016d0cd)",
                         "device": "DEVICE: test API: " + backend,
                         "compiled_module_sha256": "c" * 64,
+                        "module_build": {
+                            "compiler": "Mojo 1.2.0 (2016d0cd)",
+                            "source_sha256": "b" * 64,
+                            "files": manifest,
+                            "package_sha256": "c" * 64,
+                        },
                         **{
                             name: "native GPU contracts passed"
                             for name in (
@@ -117,10 +125,50 @@ class ReleaseContracts(unittest.TestCase):
                 release.require_gpu_evidence(root)
                 path = root / "axisweave-gpu-cuda.json"
                 report = json.loads(path.read_text())
+                for key, wrong in (
+                    ("source_sha256", "d" * 64),
+                    ("package_sha256", "d" * 64),
+                    ("compiler", "old"),
+                    ("files", []),
+                ):
+                    with self.subTest(key=key):
+                        changed = {
+                            **report,
+                            "module_build": {**report["module_build"], key: wrong},
+                        }
+                        path.write_text(json.dumps(changed))
+                        with self.assertRaisesRegex(ValueError, "stale native GPU"):
+                            release.require_gpu_evidence(root)
                 report["hardware_execution"] = False
                 path.write_text(json.dumps(report))
                 with self.assertRaisesRegex(ValueError, "stale native GPU"):
                     release.require_gpu_evidence(root)
+
+    def test_compiled_module_requires_matching_manifest_and_bytes(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            module = root / "axisweave.mojoc"
+            module.write_bytes(b"fixture")
+            compiler = "Mojo 1.2.0 (test)"
+            record = {
+                "source_sha256": source_hash("axisweave"),
+                "files": source_manifest("axisweave"),
+                "package_sha256": hashlib.sha256(module.read_bytes()).hexdigest(),
+            }
+            manifest = root / "manifest.json"
+            with self.assertRaises(FileNotFoundError):
+                checked_module(root, compiler)
+            manifest.write_text(
+                json.dumps({"mojo": compiler, "packages": {"axisweave": record}})
+            )
+            self.assertEqual(
+                checked_module(root, compiler), {**record, "compiler": compiler}
+            )
+            with self.assertRaisesRegex(ValueError, "does not match"):
+                checked_module(root, "old")
+            module.write_bytes(b"different module")
+            with self.assertRaisesRegex(ValueError, "does not match"):
+                checked_module(root, compiler)
 
 
 if __name__ == "__main__":

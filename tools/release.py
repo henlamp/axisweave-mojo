@@ -13,7 +13,13 @@ import tempfile
 import time
 from pathlib import Path
 
-from _support import PACKAGE_NAME, source_hash, verification_manifest
+from _support import (
+    PACKAGE_NAME,
+    module_build_matches,
+    source_hash,
+    source_manifest,
+    verification_manifest,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 OUTPUT = ROOT / ".build/distributions"
@@ -68,6 +74,7 @@ def require_gpu_evidence(directory):
         raise ValueError("Publishing requires native Metal and CUDA GPU evidence")
     inputs = verification_manifest()
     source = source_hash(PACKAGE_NAME)
+    files = source_manifest(PACKAGE_NAME)
     for backend in ("metal", "cuda"):
         path = directory / f"axisweave-gpu-{backend}.json"
         report = json.loads(path.read_text())
@@ -78,8 +85,12 @@ def require_gpu_evidence(directory):
             or report.get("source_sha256") != source
             or report.get("mojo", "").split()[:2] != ["Mojo", "1.2.0"]
             or not report.get("device", "").endswith("API: " + backend)
-            or not re.fullmatch(
-                r"[a-f0-9]{64}", report.get("compiled_module_sha256", "")
+            or not module_build_matches(
+                report.get("module_build"),
+                report.get("mojo"),
+                source,
+                files,
+                report.get("compiled_module_sha256"),
             )
         ):
             raise ValueError(f"Missing or stale native GPU evidence: {path.name}")

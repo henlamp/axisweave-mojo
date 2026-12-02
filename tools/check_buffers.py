@@ -9,7 +9,16 @@ import einops
 import numpy as np
 from _fixtures import append_case, borrowed
 from _fixtures import typed_list as literal
-from _support import FIXTURES, MOJO, ROOT, reject, run, source_hash, write_report
+from _support import (
+    FIXTURES,
+    MOJO,
+    REPORTS,
+    ROOT,
+    reject,
+    run,
+    source_hash,
+    write_report,
+)
 
 
 def main():
@@ -17,8 +26,7 @@ def main():
     rng = np.random.default_rng(20261010)
     source = [
         """from std.collections import Array, ImmSpan, List, Span
-from std.testing import assert_equal
-from axisweave import packing_plan, unpacking_plan, pack, unpack, plan, view, rearrange_view, repeat_view, StaticRecipe
+from buffer_references import check_exact_pack, check_exact_view
 """
     ]
     count = 0
@@ -47,56 +55,17 @@ from axisweave import packing_plan, unpacking_plan, pack, unpack, plan, view, re
         )
         packed, dimensions = einops.pack(tensors, pattern)
         restored = einops.unpack(packed, dimensions, pattern)
-        lines = [
-            f"var shapes: List[List[Int]] = {shapes}",
-            f"var inputs: List[List[{scalar}]] = ["
-            + ",".join(literal(t.reshape(-1), scalar) for t in tensors)
-            + "]",
-            f"var wanted: List[{scalar}] = {literal(packed.reshape(-1), scalar)}",
-            f"var recipe = packing_plan(Span(shapes), {json.dumps(pattern)})",
-            "assert_equal(recipe.pack(Span(inputs)), wanted)",
-            f"var target = List[{scalar}](length=len(wanted), fill={scalar}())",
-            "recipe.pack_into(Span(inputs), Span(target))",
-            "assert_equal(target, wanted)",
-            borrowed(scalar, 3),
-            "assert_equal(recipe.pack(Span(operands)), wanted)",
-            "recipe.pack_into(Span(operands), Span(target))",
-            "assert_equal(target, wanted)",
-            f"var owned_joint = pack(ImmSpan(inputs), Span(shapes), {json.dumps(pattern)})",
-            "assert_equal(owned_joint[0], wanted)",
-            f"var borrowed_joint = pack(Span(operands), Span(shapes), {json.dumps(pattern)})",
-            "assert_equal(borrowed_joint[0], wanted)",
-            "assert_equal(unpack(recipe, Span(target)), inputs)",
-            "var borrowed = recipe.unpack_views(Span(target))",
-            f"var hints: List[List[Int]] = {json.dumps(dimensions)}",
-            "hints[1][0] = -1",
-            f"var packed_shape: List[Int] = {list(packed.shape)}",
-            f"var inferred = unpacking_plan(Span(packed_shape), Span(hints), {json.dumps(pattern)})",
-            "assert_equal(inferred.unpack(Span(target)), inputs)",
-            f"var split = List[{scalar}](length=len(wanted), fill={scalar}())",
-            f"var destinations = Array[Span[mut=True, {scalar}, origin_of(split)], 3]()",
-        ]
-        offset = 0
-        for i, t in enumerate(restored):
-            lines.extend(
-                [
-                    f"destinations[{i}] = Span(split)[{offset}:{offset + t.size}]",
-                    f"assert_equal(borrowed[{i}].materialize(), inputs[{i}])",
-                    f"assert_equal(List(borrowed[{i}].shape()), shapes[{i}])",
-                    f"var direct{i} = List[{scalar}](length={t.size}, fill={scalar}())",
-                    f"borrowed[{i}].materialize_into(Span(direct{i}))",
-                    f"assert_equal(direct{i}, inputs[{i}])",
-                ]
-            )
-            offset += t.size
-        lines.append("recipe.unpack_into(Span(target), Span(destinations))")
-        offset = 0
-        for i, t in enumerate(restored):
-            lines.append(
-                f"assert_equal(List(Span(split)[{offset}:{offset + t.size}].as_imm()), inputs[{i}])"
-            )
-            offset += t.size
-        case(lines)
+        case(
+            [
+                f"var shapes: List[List[Int]] = {shapes}",
+                f"var inputs: List[List[{scalar}]] = ["
+                + ",".join(literal(t.reshape(-1), scalar) for t in tensors)
+                + "]",
+                f"var wanted: List[{scalar}] = {literal(packed.reshape(-1), scalar)}",
+                borrowed(scalar, 3),
+                f"check_exact_pack(shapes, inputs, wanted, {json.dumps(pattern)}, {list(packed.shape)}, {json.dumps(dimensions)}, {[int(t.size) for t in restored]}, Span(operands))",
+            ]
+        )
         packing += 1
 
     patterns = [
@@ -113,30 +82,12 @@ from axisweave import packing_plan, unpacking_plan, pack, unpack, plan, view, re
         tensor = values(shape, scalar)
         wanted = getattr(einops, operation)(tensor, pattern, **hints)
         axes = " ".join(f"{k}={v}" for k, v in hints.items())
+        parameters = json.dumps(pattern) + "".join(", " + str(d) for d in shape)
         case(
             [
-                f"var shape: List[Int] = {shape}",
                 f"var data: List[{scalar}] = {literal(tensor.reshape(-1), scalar)}",
                 f"var wanted: List[{scalar}] = {literal(wanted.reshape(-1), scalar)}",
-                f"var recipe = plan({json.dumps(pattern)}, Span(shape), .{operation}, {hints})",
-                "var prepared = view(recipe, Span(data))",
-                f"var convenient = {operation}_view(Span(data), Span(shape), {json.dumps(pattern)}, {hints})",
-                "assert_equal(prepared.materialize(), wanted)",
-                "assert_equal(convenient.materialize(), wanted)",
-                f"var static = StaticRecipe[{json.dumps(pattern)}{''.join(', ' + str(d) for d in shape)}, operation=.{operation}, axes={json.dumps(axes)}]()",
-                "var borrowed = static.view(Span(data))",
-                "assert_equal(borrowed.materialize(), wanted)",
-                f"var target = List[{scalar}](length=len(wanted), fill={scalar}())",
-                "prepared.materialize_into(Span(target))",
-                "assert_equal(target, wanted)",
-                "borrowed.materialize_into(Span(target))",
-                "assert_equal(target, wanted)",
-                f"var output_shape: List[Int] = {list(wanted.shape)}",
-                "assert_equal(List(prepared.shape()), output_shape)",
-                "assert_equal(List(borrowed.shape()), output_shape)",
-                "for i in range(len(wanted)):",
-                "    assert_equal(prepared[i], wanted[i])",
-                "    assert_equal(borrowed[i], wanted[i])",
+                f"check_exact_view[{scalar}, {parameters}, operation=.{operation}, axes={json.dumps(axes)}](data, wanted, {shape}, {hints}, {list(wanted.shape)})",
             ]
         )
         views += 1
@@ -149,7 +100,16 @@ from axisweave import packing_plan, unpacking_plan, pack, unpack, plan, view, re
     fixture.write_text("\n".join(source))
     print(
         run(
-            [MOJO, "run", "--Werror", "-I", ROOT / "src", fixture],
+            [
+                MOJO,
+                "run",
+                "--Werror",
+                "-I",
+                ROOT / "src",
+                "-I",
+                ROOT / "tests/reference",
+                fixture,
+            ],
             "element-buffers",
             timeout=600,
         )
@@ -162,7 +122,7 @@ from axisweave import packing_plan, unpacking_plan, pack, unpack, plan, view, re
                 "--Werror",
                 "-I",
                 ROOT / "src",
-                ROOT / "tests/buffer_contracts.mojo",
+                ROOT / "tests/unit/buffer_contracts.mojo",
             ],
             "buffer-contracts",
         )
@@ -171,7 +131,7 @@ from axisweave import packing_plan, unpacking_plan, pack, unpack, plan, view, re
     reject("reject_bool_unpack_lifetime.mojo", "cannot implicitly convert")
     reject("reject_static_bool_view_lifetime.mojo", "cannot implicitly convert")
     write_report(
-        ROOT / "tests/element-buffers-verification.json",
+        REPORTS / "element-buffers-verification.json",
         {
             "packing_cases": packing,
             "view_cases": views,

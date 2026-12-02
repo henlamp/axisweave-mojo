@@ -9,6 +9,7 @@ from axisweave import (
     unpack,
     einsum_plan,
     einsum,
+    mix_plan,
 )
 from reference_checks import check
 
@@ -103,3 +104,42 @@ def check_contraction[
     check(Span(target), Span(wanted))
     var borrowed_direct = einsum(operands, Span(shapes), pattern)
     check(Span(borrowed_direct), Span(wanted))
+
+
+def check_mix[
+    dtype: DType, //
+](
+    input_shape: List[Int],
+    weight_shape: List[Int],
+    input: List[Scalar[dtype]],
+    weights: List[Scalar[dtype]],
+    pattern: String,
+    with_bias: Bool,
+    bias_shape: List[Int],
+    bias_axes: String,
+    bias: List[Scalar[dtype]],
+    wanted: List[Float64],
+    shape: List[Int],
+) raises:
+    var recipe = mix_plan(Span(input_shape), Span(weight_shape), pattern)
+    var target = List[Scalar[dtype]](length=len(wanted), fill=0)
+    if with_bias:
+        recipe = mix_plan(
+            Span(input_shape),
+            Span(weight_shape),
+            pattern,
+            bias_shape=Span(bias_shape),
+            bias_axes=bias_axes,
+        )
+        check(
+            Span(recipe.execute(Span(input), Span(weights), bias=Span(bias))),
+            Span(wanted),
+        )
+        recipe.execute_into(
+            Span(input), Span(weights), Span(target), bias=Span(bias)
+        )
+    else:
+        check(Span(recipe.execute(Span(input), Span(weights))), Span(wanted))
+        recipe.execute_into(Span(input), Span(weights), Span(target))
+    assert_equal(List(recipe.output_shape()), shape)
+    check(Span(target), Span(wanted))

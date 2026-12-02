@@ -275,7 +275,7 @@ This supports inference with supplied parameters. It does not initialize
 weights, compute gradients, update parameters or register a framework layer.
 It shares EinMix's named-axis motivation without reproducing its training API.
 
-`tests/buffer-benchmarks.json` records matched owned/borrowed input timings and
+`.build/reports/buffer-benchmarks.json` records matched owned/borrowed input timings and
 adapter sizes. Both paths use prepared plans and caller outputs. Contractions
 can still allocate reduction scratch; allocating APIs also allocate their
 results. These measurements do not establish a general application speedup.

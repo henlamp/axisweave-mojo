@@ -9,7 +9,16 @@ import statistics
 import einops
 import numpy as np
 from _fixtures import append_case, borrowed, mojo_list
-from _support import FIXTURES, MOJO, ROOT, reject, run, source_hash, write_report
+from _support import (
+    FIXTURES,
+    MOJO,
+    REPORTS,
+    ROOT,
+    reject,
+    run,
+    source_hash,
+    write_report,
+)
 
 
 def main():
@@ -18,9 +27,9 @@ def main():
     source = [
         "from std.collections import Array, ImmSpan, List, Span",
         "from std.testing import assert_equal",
-        "from axisweave import parse_shape, mix_plan",
+        "from axisweave import parse_shape",
         "from reference_checks import check",
-        "from tensor_references import check_pack, check_contraction",
+        "from tensor_references import check_pack, check_contraction, check_mix",
     ]
     count = 0
     packing = 0
@@ -138,35 +147,14 @@ def main():
                 wanted = (
                     np.asarray(expected) + bias if with_bias else np.asarray(expected)
                 )
-                lines = [
-                    f"var input_shape: List[Int] = {shapes[0]}",
-                    f"var weight_shape: List[Int] = {shapes[1]}",
-                    f"var input: List[{scalar}] = {mojo_list(tensors[0].reshape(-1), scalar)}",
-                    f"var weights: List[{scalar}] = {mojo_list(tensors[1].reshape(-1), scalar)}",
-                ]
-                call = f"mix_plan(Span(input_shape), Span(weight_shape), {json.dumps(pattern)}"
-                arguments = "Span(input), Span(weights)"
-                if with_bias:
-                    lines += [
-                        f"var bias_shape: List[Int] = {bias_shape}",
-                        f"var bias: List[{scalar}] = {mojo_list(bias.reshape(-1), scalar)}",
+                function(
+                    [
+                        f"var input: List[{scalar}] = {mojo_list(tensors[0].reshape(-1), scalar)}",
+                        f"var weights: List[{scalar}] = {mojo_list(tensors[1].reshape(-1), scalar)}",
+                        f"var bias: List[{scalar}] = {mojo_list(bias.reshape(-1), scalar) if with_bias else '[]'}",
+                        f"check_mix({shapes[0]}, {shapes[1]}, input, weights, {json.dumps(pattern)}, {with_bias}, {bias_shape}, {json.dumps(bias_axes)}, bias, {mojo_list(wanted.reshape(-1))}, {list(wanted.shape)})",
                     ]
-                    call += f", bias_shape=Span(bias_shape), bias_axes={json.dumps(bias_axes)}"
-                    arguments += ", bias=Span(bias)"
-                lines += [
-                    f"var recipe = {call})",
-                    f"var actual = recipe.execute({arguments})",
-                    f"var wanted: List[Float64] = {mojo_list(wanted.reshape(-1))}",
-                    "check(Span(actual), Span(wanted))",
-                    f"var shape: List[Int] = {list(wanted.shape)}",
-                    "assert_equal(List(recipe.output_shape()), shape)",
-                    f"var target = List[{scalar}](length=len(wanted), fill=0)",
-                    "recipe.execute_into(Span(input), Span(weights), Span(target)"
-                    + (", bias=Span(bias)" if with_bias else "")
-                    + ")",
-                    "check(Span(target), Span(wanted))",
-                ]
-                function(lines)
+                )
                 mixing += 1
 
     for shape, pattern in [
@@ -208,7 +196,7 @@ def main():
                 "-I",
                 ROOT / "src",
                 "-I",
-                ROOT / "tests",
+                ROOT / "tests/reference",
                 fixture,
             ],
             "tensor-features",
@@ -223,7 +211,7 @@ def main():
                 "--Werror",
                 "-I",
                 ROOT / "src",
-                ROOT / "tests/tensor_features_contracts.mojo",
+                ROOT / "tests/unit/tensor_features_contracts.mojo",
             ],
             "tensor-features-contracts",
         )
@@ -236,7 +224,7 @@ def main():
                 "--Werror",
                 "-I",
                 ROOT / "src",
-                ROOT / "tests/zero_extents.mojo",
+                ROOT / "tests/unit/zero_extents.mojo",
             ],
             "zero-extents",
         )
@@ -249,7 +237,7 @@ def main():
                 "--Werror",
                 "-I",
                 ROOT / "src",
-                ROOT / "tests/source_buffers.mojo",
+                ROOT / "tests/unit/source_buffers.mojo",
             ],
             "source-buffers",
         )
@@ -271,7 +259,7 @@ def main():
                 "--Werror",
                 "-I",
                 ROOT / "src",
-                ROOT / "tests/buffer_benchmarks.mojo",
+                ROOT / "benchmarks/buffer_benchmarks.mojo",
             ],
             "buffer-benchmarks",
         )
@@ -298,9 +286,9 @@ def main():
     benchmark["scope"] = (
         "Five alternating trials of 100 prepared Float32 contractions (32x56 times 56x24) and flat packs, with changing inputs and matching independent NumPy checksums. Both paths reuse caller output buffers. No speed threshold; background load uncontrolled. Adapter sizes describe span metadata, not total operation allocations."
     )
-    write_report(ROOT / "tests/buffer-benchmarks.json", benchmark)
+    write_report(REPORTS / "buffer-benchmarks.json", benchmark)
     write_report(
-        ROOT / "tests/tensor-features-verification.json",
+        REPORTS / "tensor-features-verification.json",
         {
             "packing_cases": packing,
             "inferred_unpacking_cases": inferred,

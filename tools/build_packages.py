@@ -21,14 +21,18 @@ def main():
     PACKAGES.mkdir(parents=True, exist_ok=True)
     report = {"mojo": run([MOJO, "--version"], "packages-version"), "packages": {}}
     name = PACKAGE_NAME
+    files = source_manifest(name)
+    source = source_hash(name)
     output = PACKAGES / (name + ".mojoc")
     run(
         [MOJO, "precompile", "--Werror", ROOT / "src" / name, "-o", output],
         name + "-precompile",
     )
+    if files != source_manifest(name) or source != source_hash(name):
+        raise RuntimeError("Module sources changed during compilation")
     report["packages"][name] = {
-        "source_sha256": source_hash(name),
-        "files": source_manifest(name),
+        "source_sha256": source,
+        "files": files,
         "package_sha256": hashlib.sha256(output.read_bytes()).hexdigest(),
     }
     print(f"{name}: built", flush=True)

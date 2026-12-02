@@ -10,17 +10,24 @@ import einops
 import numpy as np
 from _fixtures import append_case
 from _fixtures import typed_list as literal
-from _support import FIXTURES, MOJO, ROOT, reject, run, source_hash, write_report
+from _support import (
+    FIXTURES,
+    MOJO,
+    REPORTS,
+    ROOT,
+    reject,
+    run,
+    source_hash,
+    write_report,
+)
 
 
 def main():
     FIXTURES.mkdir(parents=True, exist_ok=True)
     rng = np.random.default_rng(20261010)
     source = [
-        "from std.collections import List, Span",
-        "from std.testing import assert_equal",
-        "from axisweave import reduce_custom, reduce_custom_into, execute, execute_into, plan, StaticRecipe",
-        "from reduction_references import variance, nanmean, rms, check",
+        "from std.collections import List",
+        "from reduction_references import check_bool, check_scalar, check_custom",
     ]
     cases = 0
     counts = {"bool": 0, "integer": 0, "custom": 0}
@@ -48,21 +55,17 @@ def main():
         ):
             values = rng.integers(0, 2, size=shape).astype(np.bool_)
             expected = einops.reduce(values, pattern, kind, **hints)
-            lines = [
-                f"var shape: List[Int] = {shape}",
-                f"var data: List[{scalar}] = {literal(values.reshape(-1), scalar)}",
-                f"var wanted: List[{scalar}] = {literal(expected.reshape(-1), scalar)}",
-                f"var recipe = plan({json.dumps(pattern)}, Span(shape), .reduce, {json.dumps(hints)})",
-                f"assert_equal(execute(recipe,Span(data),.{kind}),wanted)",
-                f"var target = List[{scalar}](length=len(wanted),fill=False)",
-                f"execute_into(recipe,Span(data),Span(target),.{kind})",
-                "assert_equal(target,wanted)",
-                f"var static = StaticRecipe[{json.dumps(pattern)}{''.join(', ' + str(dim) for dim in shape)}, operation=.reduce,axes={json.dumps(axes)}]()",
-                f"assert_equal(static.execute[.{kind}](Span(data)),wanted)",
-                f"static.execute_into[.{kind}](Span(data),Span(target))",
-                "assert_equal(target,wanted)",
-            ]
-            case(lines)
+            parameters = json.dumps(pattern) + "".join(", " + str(dim) for dim in shape)
+            helper = "check_bool" if scalar == "Bool" else "check_scalar"
+            prefix = "" if scalar == "Bool" else ".bool, "
+            extra = "" if scalar == "Bool" else ", static_into=True"
+            case(
+                [
+                    f"var data: List[{scalar}] = {literal(values.reshape(-1), scalar)}",
+                    f"var wanted: List[{scalar}] = {literal(expected.reshape(-1), scalar)}",
+                    f"{helper}[{prefix}{parameters}, reduction=.{kind}, axes={json.dumps(axes)}{extra}](data, wanted, {shape}, {json.dumps(hints)})",
+                ]
+            )
             counts["bool"] += 1
         for dtype, reduction in itertools.product(
             (np.int32, np.int64, np.uint32, np.uint64), ("sum", "prod", "min", "max")
@@ -92,18 +95,12 @@ def main():
             with warnings.catch_warnings():
                 warnings.simplefilter("ignore", RuntimeWarning)
                 expected = einops.reduce(values, pattern, reference, **hints)
+            parameters = json.dumps(pattern) + "".join(", " + str(dim) for dim in shape)
             case(
                 [
-                    f"var shape: List[Int] = {shape}",
                     f"var data: List[{scalar}] = {literal(values.reshape(-1), scalar)}",
                     f"var wanted: List[{scalar}] = {literal(expected.reshape(-1), scalar)}",
-                    f"var recipe = plan({json.dumps(pattern)},Span(shape),.reduce,{json.dumps(hints)})",
-                    f"assert_equal(execute(recipe,Span(data),.{reduction}),wanted)",
-                    f"var target = List[{scalar}](length=len(wanted),fill=0)",
-                    f"execute_into(recipe,Span(data),Span(target),.{reduction})",
-                    "assert_equal(target,wanted)",
-                    f"var static = StaticRecipe[{json.dumps(pattern)}{''.join(', ' + str(dim) for dim in shape)}, operation=.reduce,axes={json.dumps(axes)}]()",
-                    f"assert_equal(static.execute[.{reduction}](Span(data)),wanted)",
+                    f"check_scalar[.{np.dtype(dtype)}, {parameters}, reduction=.{reduction}, axes={json.dumps(axes)}, static_into=False](data, wanted, {shape}, {json.dumps(hints)})",
                 ]
             )
             counts["integer"] += 1
@@ -128,15 +125,9 @@ def main():
                 expected = einops.reduce(values, pattern, reference, **hints)
             case(
                 [
-                    f"var shape: List[Int] = {shape}",
                     f"var data: List[{scalar}] = {literal(values.reshape(-1), scalar)}",
                     f"var wanted: List[Float64] = {literal(expected.reshape(-1), 'Float64')}",
-                    f"var recipe = plan({json.dumps(pattern)},Span(shape),.reduce,{json.dumps(hints)})",
-                    f"var actual = reduce_custom(recipe,Span(data),{name})",
-                    "check(Span(actual),Span(wanted))",
-                    f"var target = List[{scalar}](length=len(wanted),fill=0)",
-                    f"reduce_custom_into(recipe,Span(data),Span(target),{name})",
-                    "check(Span(target),Span(wanted))",
+                    f"check_custom[{json.dumps(name)}](data, wanted, {shape}, {json.dumps(pattern)}, {json.dumps(hints)})",
                 ]
             )
             counts["custom"] += 1
@@ -156,7 +147,7 @@ def main():
                 "-I",
                 ROOT / "src",
                 "-I",
-                ROOT / "tests",
+                ROOT / "tests/reference",
                 fixture,
             ],
             "reductions",
@@ -171,7 +162,7 @@ def main():
                 "--Werror",
                 "-I",
                 ROOT / "src",
-                ROOT / "tests/reduction_contracts.mojo",
+                ROOT / "tests/unit/reduction_contracts.mojo",
             ],
             "reduction-contracts",
         )
@@ -179,7 +170,7 @@ def main():
     reject("reject_reduction_values_lifetime.mojo", "cannot implicitly convert")
     reject("reject_static_integer_mean.mojo", "Unsupported static reduction")
     write_report(
-        ROOT / "tests/reductions-verification.json",
+        REPORTS / "reductions-verification.json",
         {
             "cases": counts,
             "einops": einops.__version__,

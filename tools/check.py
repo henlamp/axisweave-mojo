@@ -8,13 +8,23 @@ from __future__ import annotations
 import itertools
 import json
 import math
-import subprocess
 import warnings
 
 import einops
 import numpy as np
 from _fixtures import mojo_list
-from _support import BUILD, FIXTURES, MOJO, PACKAGES, ROOT, source_hash
+from _support import (
+    BUILD,
+    FIXTURES,
+    MOJO,
+    PACKAGES,
+    REPORTS,
+    ROOT,
+    reject,
+    run,
+    source_hash,
+    write_report,
+)
 
 RNG = np.random.default_rng(20261008)
 
@@ -322,57 +332,39 @@ def main():
         f"Oracle: einops {einops.__version__}, NumPy {np.__version__}; {len(cases)} cases",
         flush=True,
     )
-    subprocess.run(
+    run(
         [
-            str(MOJO),
+            MOJO,
             "build",
             "--Werror",
             "-I",
-            str(ROOT / "src"),
+            ROOT / "src",
             "-I",
-            str(ROOT / "tests"),
-            str(fixture),
+            ROOT / "tests/reference",
+            fixture,
             "-o",
-            str(executable),
+            executable,
         ],
-        check=True,
+        "parity-build",
+        timeout=600,
     )
-    subprocess.run([str(executable)], check=True)
-    subprocess.run(
-        [
-            str(MOJO),
-            "run",
-            "--Werror",
-            "-I",
-            str(ROOT / "src"),
-            str(ROOT / "tests/contracts.mojo"),
-        ],
-        check=True,
-    )
-    rejected = subprocess.run(
-        [
-            str(MOJO),
-            "build",
-            "--Werror",
-            "-I",
-            str(ROOT / "src"),
-            str(ROOT / "tests/reject_dangling_view.mojo"),
-            "-o",
-            str(BUILD / "reject-dangling"),
-        ],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    if (
-        rejected.returncode == 0
-        or "origin_of(local)" not in rejected.stderr
-        or "cannot implicitly convert" not in rejected.stderr
-    ):
-        raise AssertionError(
-            "The compiler did not reject the escaped local view for the expected origin mismatch:\n"
-            + rejected.stderr
+    print(run([executable], "parity-run", timeout=600))
+    print(
+        run(
+            [
+                MOJO,
+                "run",
+                "--Werror",
+                "-I",
+                ROOT / "src",
+                ROOT / "tests/unit/contracts.mojo",
+            ],
+            "native-contracts",
         )
+    )
+    reject(
+        "reject_dangling_view.mojo", ("origin_of(local)", "cannot implicitly convert")
+    )
     print(
         "PASS: compiler rejects a view escaping its source buffer lifetime", flush=True
     )
@@ -384,65 +376,33 @@ def main():
         ),
         ("reject_static_dangling_view.mojo", "origin_of(source)"),
     ]:
-        rejection = subprocess.run(
-            [
-                str(MOJO),
-                "build",
-                "--Werror",
-                "-I",
-                str(ROOT / "src"),
-                str(ROOT / "tests" / name),
-                "-o",
-                str(BUILD / "rejected-test"),
-            ],
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-        if rejection.returncode == 0 or reason not in rejection.stderr:
-            raise AssertionError(f"Wrong result/reason for {name}:\n{rejection.stderr}")
+        reject(name, reason)
     print(
         "PASS: invalid static patterns, reduction views and escaped origins are rejected",
         flush=True,
     )
-
-    subprocess.run(
+    run(
         [
-            str(MOJO),
+            MOJO,
             "precompile",
             "--Werror",
-            str(ROOT / "src/axisweave"),
+            ROOT / "src/axisweave",
             "-o",
-            str(PACKAGES / "axisweave.mojoc"),
+            PACKAGES / "axisweave.mojoc",
         ],
-        check=True,
-    )
-    subprocess.run(
-        [
-            str(MOJO),
-            "run",
-            "--Werror",
-            "-I",
-            str(PACKAGES),
-            str(ROOT / "examples/patches.mojo"),
-        ],
-        check=True,
+        "parity-package",
     )
     for name in (
+        "patches.mojo",
         "static_patches.mojo",
         "research_scenarios.mojo",
         "sensor_tensors.mojo",
     ):
-        subprocess.run(
-            [
-                str(MOJO),
-                "run",
-                "--Werror",
-                "-I",
-                str(PACKAGES),
-                str(ROOT / "examples" / name),
-            ],
-            check=True,
+        print(
+            run(
+                [MOJO, "run", "--Werror", "-I", PACKAGES, ROOT / "examples" / name],
+                "example-" + name,
+            )
         )
     result = {
         "einops": einops.__version__,
@@ -457,7 +417,7 @@ def main():
         "source_identity": source_hash("axisweave"),
         "fixture_directory": "isolated from precompiled packages",
     }
-    (ROOT / "tests/verification.json").write_text(json.dumps(result, indent=2) + "\n")
+    write_report(REPORTS / "verification.json", result)
 
 
 if __name__ == "__main__":

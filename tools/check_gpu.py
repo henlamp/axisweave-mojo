@@ -8,7 +8,6 @@ import json
 import platform
 import re
 import statistics
-import subprocess
 import warnings
 from pathlib import Path
 
@@ -18,7 +17,11 @@ from _support import (
     BUILD,
     FIXTURES,
     MOJO,
+    REPORTS,
     ROOT,
+    archive_reports,
+    checked_module,
+    reject,
     run,
     source_hash,
     verification_manifest,
@@ -177,6 +180,11 @@ def main():
     parser.add_argument("--compiler-threads", type=int, default=1)
     parser.add_argument("--require-api", choices=("metal", "cuda"))
     parser.add_argument("--package-dir", help="Use installed/precompiled modules")
+    parser.add_argument(
+        "--cuda-blas-missing",
+        action="store_true",
+        help="Run only the missing-BLAS contract on a CUDA host without BLAS",
+    )
     args = parser.parse_args()
     if args.compile_only and args.require_api:
         parser.error("--require-api needs hardware execution")
@@ -190,107 +198,89 @@ def main():
     verified = verification_manifest()
     FIXTURES.mkdir(parents=True, exist_ok=True)
     include = args.package_dir or ROOT / "src"
+    if args.cuda_blas_missing:
+        if args.compile_only or args.benchmark or args.require_api == "metal":
+            parser.error("--cuda-blas-missing requires a CUDA runtime without BLAS")
+        print(
+            run(
+                [
+                    MOJO,
+                    "run",
+                    *compiler_flags,
+                    "--Werror",
+                    "-I",
+                    include,
+                    ROOT / "tests/integration/cuda_blas_missing.mojo",
+                ],
+                "cuda-blas-missing",
+                timeout=120,
+            )
+        )
+        return
+    destination = REPORTS / "gpu-verification.json"
+    archive_reports(destination, REPORTS / "gpu-benchmark.json")
+    receipt = {"status": "running", "verified_inputs": verified}
+    write_report(destination, receipt)
+    try:
+        check_gpu(args, compiler_flags, verified, include)
+    except Exception as error:
+        receipt.update(status="failed", error=str(error))
+        write_report(destination, receipt)
+        raise
+
+
+def check_gpu(args, compiler_flags, verified, include):
     compiler = run([MOJO, "--version"], "gpu-version")
+    module_build = checked_module(Path(include), compiler) if args.package_dir else None
+    # One compiler path for every device variant; native code checks PTX.
+    ptx_checker = BUILD / "ptx-contracts"
+    run(
+        [
+            MOJO,
+            "build",
+            "--Werror",
+            ROOT / "tests/unit/ptx_contracts.mojo",
+            "-o",
+            ptx_checker,
+        ],
+        "ptx-contracts-build",
+    )
+    specifications = (
+        ("gpu_references", "gpu", "gpu-compile", 14, 14, "assembly_sha256", ()),
+        (
+            "gpu_float64",
+            "gpu-float64",
+            "gpu-float64-compile",
+            17,
+            -1,
+            "float64_assembly_sha256",
+            ("add.f64", "__gpu_selection__sele"),
+        ),
+        ("gpu_rows", "gpu-rows", "gpu-rows-compile", 3, 3, "row_assembly_sha256", ()),
+        *(
+            (name, name, name + "-compile", minimum, -1, name + "_assembly_sha256", ())
+            for name, minimum in (
+                ("gpu_mask", 9),
+                ("max_matmul", 1),
+                ("max_dispatch", 3),
+                ("gpu_replay", 5),
+                ("gpu_dynamic", 20),
+            )
+        ),
+    )
     nvidia = {}
     for arch in dict.fromkeys(args.arch or ("sm_80", "sm_86", "sm_90", "sm_120")):
-        output = BUILD / f"gpu-{arch}.s"
-        run(
-            [
-                MOJO,
-                "build",
-                *compiler_flags,
-                "--Werror",
-                "--emit",
-                "asm",
-                "--target-accelerator",
-                arch,
-                "-I",
-                include,
-                "-I",
-                ROOT / "tests",
-                ROOT / "tests/gpu_references.mojo",
-                "-o",
-                output,
-            ],
-            f"gpu-compile-{arch}",
-            timeout=600,
-        )
-        assembly = output.read_text()
-        if f".target {arch}" not in assembly or assembly.count(".entry ") != 14:
-            raise RuntimeError(
-                f"Missing device PTX for all fourteen kernel variants: {arch}"
-            )
-        nvidia[arch] = {
+        evidence = {
             "ptx_kernels": 14,
             "status": "compiled",
             "hardware_execution": False,
-            "assembly_sha256": hashlib.sha256(output.read_bytes()).hexdigest(),
         }
-        fp64 = BUILD / f"gpu-float64-{arch}.s"
-        run(
-            [
-                MOJO,
-                "build",
-                *compiler_flags,
-                "--Werror",
-                "--emit",
-                "asm",
-                "--target-accelerator",
-                arch,
-                "-I",
-                include,
-                ROOT / "tests/gpu_float64.mojo",
-                "-o",
-                fp64,
-            ],
-            f"gpu-float64-compile-{arch}",
-            timeout=600,
-        )
-        code = fp64.read_text()
-        if (
-            f".target {arch}" not in code
-            or code.count(".entry ") < 17
-            or "add.f64" not in code
-            or "__gpu_selection__sele" not in code
-        ):
-            raise RuntimeError(f"Missing Float64 GPU arithmetic: {arch}")
-        nvidia[arch]["float64_assembly_sha256"] = hashlib.sha256(
-            fp64.read_bytes()
-        ).hexdigest()
-        rows = BUILD / f"gpu-rows-{arch}.s"
-        run(
-            [
-                MOJO,
-                "build",
-                *compiler_flags,
-                "--Werror",
-                "--emit",
-                "asm",
-                "--target-accelerator",
-                arch,
-                "-I",
-                include,
-                ROOT / "tests/gpu_rows.mojo",
-                "-o",
-                rows,
-            ],
-            f"gpu-rows-compile-{arch}",
-            timeout=600,
-        )
-        code = rows.read_text()
-        if f".target {arch}" not in code or code.count(".entry ") != 3:
-            raise RuntimeError(f"Missing device row or segment kernels: {arch}")
-        nvidia[arch]["row_assembly_sha256"] = hashlib.sha256(
-            rows.read_bytes()
-        ).hexdigest()
-        for name, minimum_entries in (
-            ("gpu_mask", 9),
-            ("max_matmul", 1),
-            ("max_dispatch", 3),
-            ("gpu_replay", 5),
-            ("gpu_dynamic", 20),
-        ):
-            artifact = BUILD / f"{name}-{arch}.s"
+        for name, stem, label, minimum, maximum, field, tokens in specifications:
+            artifact = BUILD / f"{stem}-{arch}.s"
+            folder = "reference" if name == "gpu_references" else "integration"
+            imports = (
+                ["-I", ROOT / "tests/reference"] if name == "gpu_references" else []
+            )
             run(
                 [
                     MOJO,
@@ -303,22 +293,20 @@ def main():
                     arch,
                     "-I",
                     include,
-                    ROOT / f"tests/{name}.mojo",
+                    *imports,
+                    ROOT / f"tests/{folder}/{name}.mojo",
                     "-o",
                     artifact,
                 ],
-                f"{name}-compile-{arch}",
+                f"{label}-{arch}",
                 timeout=600,
             )
-            assembly = artifact.read_text()
-            if (
-                f".target {arch}" not in assembly
-                or assembly.count(".entry ") < minimum_entries
-            ):
-                raise RuntimeError(f"Missing {name} device code: {arch}")
-            nvidia[arch][f"{name}_assembly_sha256"] = hashlib.sha256(
-                artifact.read_bytes()
-            ).hexdigest()
+            run(
+                [ptx_checker, artifact, arch, minimum, maximum, *tokens],
+                f"{stem}-ptx-{arch}",
+            )
+            evidence[field] = hashlib.sha256(artifact.read_bytes()).hexdigest()
+        nvidia[arch] = evidence
     report = {
         "mojo": compiler,
         "platform": platform.platform(),
@@ -348,8 +336,8 @@ def main():
                 "-I",
                 include,
                 "-I",
-                ROOT / "tests",
-                ROOT / "tests/gpu_references.mojo",
+                ROOT / "tests/reference",
+                ROOT / "tests/reference/gpu_references.mojo",
                 "-o",
                 executable,
             ],
@@ -368,7 +356,7 @@ def main():
                 "--Werror",
                 "-I",
                 include,
-                ROOT / "tests/gpu_rows.mojo",
+                ROOT / "tests/integration/gpu_rows.mojo",
             ],
             "gpu-rows-run",
             timeout=600,
@@ -389,7 +377,7 @@ def main():
                     "--Werror",
                     "-I",
                     include,
-                    ROOT / f"tests/{name}.mojo",
+                    ROOT / f"tests/integration/{name}.mojo",
                 ],
                 f"{name}-run",
                 timeout=600,
@@ -410,7 +398,7 @@ def main():
                     "--Werror",
                     "-I",
                     include,
-                    ROOT / "tests/gpu_float64.mojo",
+                    ROOT / "tests/integration/gpu_float64.mojo",
                 ],
                 "gpu-float64-cuda",
                 timeout=600,
@@ -483,8 +471,8 @@ def main():
                         "-I",
                         include,
                         "-I",
-                        ROOT / "tests",
-                        ROOT / "tests" / f"{fixture}.mojo",
+                        ROOT / "tests/reference",
+                        ROOT / "tests/integration" / f"{fixture}.mojo",
                     ],
                     fixture,
                     timeout=600,
@@ -501,7 +489,7 @@ def main():
                     "--Werror",
                     "-I",
                     include,
-                    ROOT / "tests/gpu_benchmark.mojo",
+                    ROOT / "benchmarks/gpu_benchmark.mojo",
                 ],
                 "gpu-benchmark",
                 timeout=600,
@@ -524,69 +512,31 @@ def main():
                 "gpu_with_transfers_seconds",
             )
         }
-        write_report(ROOT / "tests/gpu-benchmark.json", timings)
+        write_report(REPORTS / "gpu-benchmark.json", timings)
         print("Transpose median seconds:", timings["median_seconds"], flush=True)
-    rejection = subprocess.run(
-        [
-            str(MOJO),
-            "build",
-            *compiler_flags,
-            "--Werror",
-            "-I",
-            str(include),
-            str(ROOT / "tests/reject_gpu_float64.mojo"),
-            "-o",
-            str(BUILD / "must-not-build-gpu"),
-        ],
-        cwd=ROOT,
-        capture_output=True,
-        text=True,
-        timeout=120,
-        check=False,
+    reject(
+        "reject_gpu_float64.mojo",
+        ("DeviceBuffer[.float64]", "DeviceBuffer[.float32]"),
+        include=Path(include),
+        compiler_flags=compiler_flags,
     )
-    diagnostic = rejection.stdout + rejection.stderr
-    (BUILD / "reject_gpu_float64.log").write_text(diagnostic)
-    if (
-        rejection.returncode == 0
-        or "DeviceBuffer[.float64]" not in diagnostic
-        or "DeviceBuffer[.float32]" not in diagnostic
-    ):
-        raise RuntimeError(
-            "Float64 device input was not rejected for the expected reason"
-        )
     report["float64_device_input"] = "rejected by type checker"
-    lifetime = subprocess.run(
-        [
-            str(MOJO),
-            "build",
-            *compiler_flags,
-            "--Werror",
-            "-I",
-            str(include),
-            str(ROOT / "tests/reject_gpu_shape_lifetime.mojo"),
-            "-o",
-            str(BUILD / "must-not-build-gpu-shape"),
-        ],
-        cwd=ROOT,
-        capture_output=True,
-        text=True,
-        timeout=120,
-        check=False,
+    reject(
+        "reject_gpu_shape_lifetime.mojo",
+        "origin",
+        include=Path(include),
+        compiler_flags=compiler_flags,
     )
-    diagnostic = lifetime.stdout + lifetime.stderr
-    (BUILD / "reject_gpu_shape_lifetime.log").write_text(diagnostic)
-    if lifetime.returncode == 0 or "origin" not in diagnostic:
-        raise RuntimeError("GPU shape metadata escaped its owning plan")
     report["shape_lifetime"] = "rejected by type checker"
     if args.package_dir:
-        module = Path(args.package_dir) / "axisweave.mojoc"
-        report["compiled_module_sha256"] = hashlib.sha256(
-            module.read_bytes()
-        ).hexdigest()
+        if checked_module(Path(include), compiler) != module_build:
+            raise RuntimeError("Compiled module changed during GPU verification")
+        report["module_build"] = module_build
+        report["compiled_module_sha256"] = module_build["package_sha256"]
     if verified != verification_manifest():
         raise RuntimeError("GPU inputs changed during verification")
     report["status"] = "passed"
-    destination = ROOT / "tests/gpu-verification.json"
+    destination = REPORTS / "gpu-verification.json"
     write_report(destination, report)
     print(f"GPU report: {destination}")
 

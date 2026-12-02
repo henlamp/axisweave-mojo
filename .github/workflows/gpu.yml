@@ -50,7 +50,7 @@ jobs:
         with:
           name: gpu-${{ inputs.backend }}
           path: |
-            tests/gpu-verification.json
+            .build/reports/gpu-verification.json
             .build/gpu*.log
             .build/*gpu*.log
           include-hidden-files: true

@@ -4,12 +4,15 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 BUILD = ROOT / ".build"
+REPORTS = BUILD / "reports"
 FIXTURES = BUILD / "fixtures"
 PACKAGES = BUILD / "packages"
 MOJO = Path(sys.executable).parent / "mojo"
@@ -36,11 +39,45 @@ def source_hash(package: str, *, root: Path = ROOT) -> str:
     return hashlib.sha256(manifest.encode()).hexdigest()
 
 
+def module_build_matches(record, compiler, source, files, digest) -> bool:
+    return (
+        isinstance(digest, str)
+        and re.fullmatch(r"[a-f0-9]{64}", digest) is not None
+        and record
+        == {
+            "compiler": compiler,
+            "source_sha256": source,
+            "files": files,
+            "package_sha256": digest,
+        }
+    )
+
+
+def checked_module(directory: Path, compiler: str) -> dict:
+    manifest = json.loads((directory / "manifest.json").read_text())
+    record = {**manifest["packages"][PACKAGE_NAME], "compiler": manifest["mojo"]}
+    digest = hashlib.sha256(
+        (directory / f"{PACKAGE_NAME}.mojoc").read_bytes()
+    ).hexdigest()
+    if not module_build_matches(
+        record,
+        compiler,
+        source_hash(PACKAGE_NAME),
+        source_manifest(PACKAGE_NAME),
+        digest,
+    ):
+        raise ValueError(
+            "Compiled module does not match the current source, compiler or build manifest"
+        )
+    return record
+
+
 def verification_manifest() -> list[dict]:
     paths = set()
     for directory, pattern in [
         ("src", "*.mojo"),
         ("tests", "*.mojo"),
+        ("benchmarks", "*.mojo"),
         ("examples", "*.mojo"),
         ("tests/api", "*.json"),
         ("tools", "*.py"),
@@ -102,32 +139,54 @@ def run(command, label: str, *, timeout: int = 600, cwd: Path = ROOT) -> str:
     return result.stdout.strip()
 
 
-def reject(fixture: str, expected: str) -> None:
+def reject(
+    fixture: str,
+    expected: str | tuple[str, ...],
+    *,
+    include: Path = ROOT / "src",
+    compiler_flags: tuple[str, ...] | list[str] = (),
+    timeout: int = 120,
+) -> None:
+    source = ROOT / "tests/compile_fail" / fixture
+    if not source.is_file():
+        raise FileNotFoundError(source)
     result = subprocess.run(
         [
             str(MOJO),
             "build",
+            *compiler_flags,
             "--Werror",
             "-I",
-            str(ROOT / "src"),
-            str(ROOT / "tests" / fixture),
+            str(include),
+            str(source),
             "-o",
             str(BUILD / "must-not-build"),
         ],
         capture_output=True,
         text=True,
-        timeout=120,
+        timeout=timeout,
         check=False,
     )
     diagnostic = result.stdout + result.stderr
     (BUILD / (fixture + ".log")).write_text(diagnostic)
-    if result.returncode == 0 or expected not in diagnostic:
+    required = (expected,) if isinstance(expected, str) else expected
+    messages = "\n".join(re.findall(r": (?:error|note): ([^\n]+)", diagnostic))
+    if result.returncode == 0 or any(text not in messages for text in required):
         raise RuntimeError(
             f"Expected rejection missing for {fixture}\n" + diagnostic[:5000]
         )
 
 
 def write_report(path: Path, report: dict) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
     temporary = path.with_suffix(path.suffix + ".tmp")
     temporary.write_text(json.dumps(report, indent=2) + "\n")
     temporary.replace(path)
+
+
+def archive_reports(*paths: Path) -> None:
+    existing = [path for path in paths if path.is_file()]
+    if existing:
+        archive = Path(tempfile.mkdtemp(prefix="previous-", dir=REPORTS))
+        for path in existing:
+            path.replace(archive / path.name)

@@ -7,7 +7,16 @@ import random
 
 import einops
 import numpy as np
-from _support import BUILD, FIXTURES, MOJO, ROOT, run, source_hash, write_report
+from _support import (
+    BUILD,
+    FIXTURES,
+    MOJO,
+    REPORTS,
+    ROOT,
+    run,
+    source_hash,
+    write_report,
+)
 
 
 def corpus(seed=20261010, count=1800):
@@ -127,7 +136,7 @@ def main():
             "--Werror",
             "-I",
             ROOT / "src",
-            ROOT / "tests/property_transforms.mojo",
+            ROOT / "tests/reference/property_transforms.mojo",
             "-o",
             executable,
         ],
@@ -136,7 +145,7 @@ def main():
     )
     print(run([executable, path], "property-transforms-run", timeout=180))
     write_report(
-        ROOT / "tests/properties-verification.json",
+        REPORTS / "properties-verification.json",
         {
             "status": "passed",
             "seed": 20261010,
