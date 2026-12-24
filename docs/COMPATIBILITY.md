@@ -77,6 +77,11 @@ indices, selected count, feature scale and bias. Invalid index/count data and
 unused output rows yield zero rather than out-of-range memory access. The core
 library only requires MAX Core; the Graph consumer uses the matching full MAX runtime.
 
+`StaticRecipe.source_index` and `batched_source_index` contain no device API and
+can be called from caller-launched kernels. Compilation is checked for sm_86,
+gfx942, gfx1100, gfx1201 and apple-m4. AMD has compilation checks only: no
+execution or run time has been measured, and Axisweave has no HIP device plans.
+
 GPU execution requires matching MAX Core (26.7.0 for Mojo 1.2.0), Metal or CUDA.
 On CUDA, MAX matmul additionally requires a compatible cuBLAS shared library
 on the runtime library search path. Dense MAX plans check the dependency before

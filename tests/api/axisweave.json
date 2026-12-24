@@ -441,10 +441,13 @@
       "def parse_shape( shape: Span[Int, _], pattern: String ) raises -> Dict[String, Int]"
     ],
     "static.StaticRecipe": [
-      "struct StaticRecipe[ pattern: StringLiteral, *shape: Int, operation: Operation = .rearrange, axes: StringLiteral = \"\", ](ImplicitlyCopyable)"
+      "struct StaticRecipe[ pattern: StringLiteral, *shape: Int, operation: Operation = .rearrange, axes: StringLiteral = \"\", lengths: List[Int] = List[Int](), ](ImplicitlyCopyable)"
     ],
     "static.StaticRecipe.__init__": [
       "def __init__(out self)"
+    ],
+    "static.StaticRecipe.batched_source_index": [
+      "def batched_source_index( output_index: Int, reduction_index: Int = 0 ) -> Int"
     ],
     "static.StaticRecipe.execute": [
       "def execute[ dtype: DType, //, reduction: Reduction = .sum ](self, source: ImmSpan[Scalar[dtype], _]) raises -> List[Scalar[dtype]]",
@@ -469,11 +472,14 @@
     "static.StaticRecipe.reduction_size": [
       "comptime reduction_size = Self._plan.reduction_size"
     ],
+    "static.StaticRecipe.source_index": [
+      "def source_index(output_index: Int, reduction_index: Int = 0) -> Int"
+    ],
     "static.StaticRecipe.view": [
-      "def view[ Element: TrivialRegisterPassable & Defaultable, origin: Origin[mut=False], //, ](self, source: Span[Element, origin]) raises -> StaticTensorView[ Self.pattern, *Self.shape, Element=Element, origin=origin, operation=Self.operation, axes=Self.axes, ]"
+      "def view[ Element: TrivialRegisterPassable & Defaultable, origin: Origin[mut=False], //, ](self, source: Span[Element, origin]) raises -> StaticTensorView[ Self.pattern, *Self.shape, Element=Element, origin=origin, operation=Self.operation, axes=Self.axes, lengths=Self.lengths, ]"
     ],
     "static.StaticTensorView": [
-      "struct StaticTensorView[ pattern: StringLiteral, *dimensions: Int, origin: Origin[mut=False], Element: TrivialRegisterPassable & Defaultable, operation: Operation = .rearrange, axes: StringLiteral = \"\", ](Sized, TrivialRegisterPassable)"
+      "struct StaticTensorView[ pattern: StringLiteral, *dimensions: Int, origin: Origin[mut=False], Element: TrivialRegisterPassable & Defaultable, operation: Operation = .rearrange, axes: StringLiteral = \"\", lengths: List[Int] = List[Int](), ](Sized, TrivialRegisterPassable)"
     ],
     "static.StaticTensorView.Recipe": [
       "comptime Recipe = StaticRecipe["

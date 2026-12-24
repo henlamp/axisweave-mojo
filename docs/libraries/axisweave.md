@@ -28,6 +28,64 @@ Static views borrow contiguous input and store no heap shape lists. SIMD loops
 use runtime trip counts even for static shapes, so large dimensions do not
 fully unroll into proportional compiler IR.
 
+A bare name in `axes` takes the next entry of `lengths`, which accepts
+compile-time parameters: `axes="y x copies=3", lengths=[Patch, Patch]`.
+
+## StaticRecipe in your own kernel
+
+`StaticRecipe.source_index(output_index, reduction_index=0)` returns only the
+source position, so a kernel you launch yourself can use named axes:
+
+```mojo
+from axisweave import StaticRecipe
+from max.gpu import global_idx
+from std.memory import Pointer
+
+comptime Patches[Side: Int, Patch: Int] = StaticRecipe[
+    "(gy y) (gx x) c -> gy gx (y x c)",
+    Side,
+    Side,
+    3,
+    axes="y x",
+    lengths=[Patch, Patch],
+]
+
+
+def patchify[
+    Side: Int, Patch: Int
+](
+    images: Pointer[Float32, MutAnyOrigin],
+    patches: Pointer[Float32, MutAnyOrigin],
+    batch: Int64,
+):
+    comptime Recipe = Patches[Side, Patch]
+    var i = global_idx.x
+    if i < Int(batch) * Recipe.output_size:
+        patches[unsafe_offset=i] = images[
+            unsafe_offset=Recipe.batched_source_index(i)
+        ]
+
+
+def main():
+    # The same function runs on the CPU: first element of the second patch.
+    print(Patches[64, 16].source_index(16 * 16 * 3))  # 48
+```
+
+Launch it like any other kernel, for example with
+`ctx.enqueue_function[patchify[64, 16]](...)`.
+
+- Indices are row-major over the output shape. **Bounds are the caller's job:**
+  `output_index` must lie in `[0, output_size)` and `reduction_index` in
+  `[0, reduction_size)`. Nothing is checked; other values return an unspecified
+  index.
+- For `operation=.reduce`, loop `reduction_index` over `reduction_size` and
+  combine the source elements yourself. Without a reduction, omit it.
+- `batched_source_index` treats the recipe as one item of a batch whose size is
+  known only at run time. The batch is the outermost axis of input and output;
+  `output_index` must lie in `[0, batch * output_size)`.
+- Both functions are independent of the element type, do not allocate or raise,
+  and need no `DeviceContext`.
+
 ## Dynamic use
 
 `plan(pattern, shape, operation=.rearrange, axes_lengths=..., strides=..., offset=...)`

@@ -20,6 +20,7 @@ def _make_static_plan[
     pattern: StringLiteral,
     operation: Operation,
     axes: StringLiteral,
+    lengths: List[Int],
     *shape: Int,
 ]() -> _Prepared:
     var sizes = Array[Int, len(shape)]()
@@ -27,16 +28,25 @@ def _make_static_plan[
         sizes[i] = shape[i]
     try:
         var hints = Dict[String, Int]()
+        var values = materialize[lengths]()
+        var used = 0
         for entry in String(axes).split():
             var parts = String(entry).split("=")
-            if len(parts) != 2:
-                raise Error(
-                    "Static axes use space-separated name=length entries"
-                )
+            if len(parts) > 2:
+                raise Error("Static axes use name=length or name entries")
             var name = String(parts[0])
             if name in hints:
                 raise Error("Duplicate static axis length")
-            hints[name] = _integer(String(parts[1]))
+            if len(parts) == 2:
+                hints[name] = _integer(String(parts[1]))
+            else:
+                # Bare names take the next compile-time length in order.
+                if used == len(values):
+                    raise Error("Static axis name without a length")
+                hints[name] = values[used]
+                used += 1
+        if used != len(values):
+            raise Error("More static lengths than bare axis names")
         return _Prepared(
             plan(String(pattern), Span(sizes), operation, hints)._data.copy(),
             True,
@@ -49,9 +59,12 @@ def _checked_plan[
     pattern: StringLiteral,
     operation: Operation,
     axes: StringLiteral,
+    lengths: List[Int],
     *shape: Int,
 ]() -> _RecipeData:
-    comptime prepared = _make_static_plan[pattern, operation, axes, *shape]()
+    comptime prepared = _make_static_plan[
+        pattern, operation, axes, lengths, *shape
+    ]()
     comptime assert (
         prepared.valid
     ), "Invalid static einops recipe: check pattern, shape and axes"
@@ -63,6 +76,44 @@ def _array[count: Int](values: List[Int]) -> Array[Int, count]:
     comptime for i in range(count):
         result[i] = values[i]
     return result^
+
+
+def _index_terms(plan: _RecipeData, axes: List[Int]) -> List[Int]:
+    """Lower a row-major index over axes to (divisor, step) pairs.
+
+    With q = index // divisor, the coordinate of axis j is
+    q[j] - size[j] * q[j-1], so the source offset is the sum of
+    q[j] * (stride[j] - size[j+1] * stride[j+1]). This needs no modulo, and
+    axes that stay adjacent in the source cancel to a zero step.
+    """
+    var terms = List[Int]()
+    for axis in axes:
+        if plan.axis_sizes[axis] == 0:
+            return terms^
+    var divisor = 1
+    var covered = 0
+    for j in range(len(axes) - 1, -1, -1):
+        var size = plan.axis_sizes[axes[j]]
+        if size == 1:
+            continue
+        var stride = plan.source_strides[axes[j]]
+        if stride != covered:
+            terms.append(divisor)
+            terms.append(stride - covered)
+        divisor *= size
+        covered = stride * size
+    return terms^
+
+
+@inline(.always)
+def _apply_terms[terms: List[Int]](index: Int) -> Int:
+    var result = 0
+    comptime for t in range(0, len(terms), 2):
+        comptime divisor = UInt(terms[t])
+        comptime step = terms[t + 1]
+        # Unsigned division avoids the sign correction of floor division.
+        result += Int(UInt(index) // divisor) * step
+    return result
 
 
 def _flat_output_step(plan: _RecipeData) -> Int:
@@ -90,32 +141,27 @@ struct StaticRecipe[
     *shape: Int,
     operation: Operation = .rearrange,
     axes: StringLiteral = "",
+    lengths: List[Int] = List[Int](),
 ](ImplicitlyCopyable):
     """A zero-field recipe: parsing, validation and metadata run at compile time.
 
     Shape dimensions are variadic parameters. Named split/repeat lengths use
-    axes="patch=2 copies=3". Runtime buffers are borrowed through checked spans.
+    axes="patch=2 copies=3". A bare name takes the next entry of lengths, which
+    accepts compile-time parameters: axes="y x", lengths=[Patch, Patch].
+    Runtime buffers are borrowed through checked spans.
     """
 
     comptime _plan = _checked_plan[
-        Self.pattern, Self.operation, Self.axes, *Self.shape
+        Self.pattern, Self.operation, Self.axes, Self.lengths, *Self.shape
     ]()
     comptime input_size = Self._plan.input_size
     comptime output_size = Self._plan.output_size
     comptime output_rank = len(Self._plan.output_shape)
     comptime _output_shape = _array[Self.output_rank](Self._plan.output_shape)
-    comptime _sizes = _array[len(Self._plan.axis_sizes)](Self._plan.axis_sizes)
-    comptime _strides = _array[len(Self._plan.source_strides)](
-        Self._plan.source_strides
+    comptime _output_terms = _index_terms(Self._plan, Self._plan.output_axes)
+    comptime _reduction_terms = _index_terms(
+        Self._plan, Self._plan.reduced_axes
     )
-    comptime _output_axes = _array[len(Self._plan.output_axes)](
-        Self._plan.output_axes
-    )
-    comptime _reduced_axes = _array[len(Self._plan.reduced_axes)](
-        Self._plan.reduced_axes
-    )
-    comptime _output_axis_count = len(Self._plan.output_axes)
-    comptime _reduced_axis_count = len(Self._plan.reduced_axes)
     comptime reduction_size = Self._plan.reduction_size
     comptime _output_step = _flat_output_step(Self._plan)
     comptime _reduction_step = _flat_reduction_step(Self._plan)
@@ -135,24 +181,62 @@ struct StaticRecipe[
         """
         return materialize[Self._output_shape]()
 
+    @staticmethod
     @inline(.always)
-    def _index(self, output_index: Int, reduction_index: Int = 0) -> Int:
+    def source_index(output_index: Int, reduction_index: Int = 0) -> Int:
+        """Map a row-major output index to its source element index.
+
+        For a reduction, reduction_index in [0, reduction_size) selects one of
+        the source elements combined into that output, in row-major order of
+        the removed axes. The element type is irrelevant. The function does not
+        allocate, raise or query the platform, so it can run in GPU kernels.
+        The caller must keep output_index in [0, output_size) and
+        reduction_index in range: other values return an unspecified index.
+        """
+        return _apply_terms[Self._output_terms](output_index) + _apply_terms[
+            Self._reduction_terms
+        ](reduction_index)
+
+    @staticmethod
+    @inline(.always)
+    def batched_source_index(
+        output_index: Int, reduction_index: Int = 0
+    ) -> Int:
+        """Map an index when the recipe describes one item of a runtime batch.
+
+        The batch is an extra outermost axis that input and output share
+        unchanged. Its size is not needed: the caller must keep output_index in
+        [0, batch * output_size) and reduction_index in [0, reduction_size).
+        Batched source storage holds batch * input_size elements. As with
+        source_index, nothing is checked.
+        """
+        comptime if Self.output_size == 0:
+            return 0
+        else:
+            comptime size = UInt(Self.output_size)
+            var index = UInt(output_index)
+            return Int(index // size) * Self.input_size + Self.source_index(
+                Int(index % size), reduction_index
+            )
+
+    @staticmethod
+    @inline(.always)
+    def _row_index(row: Int) -> Int:
+        """Source position of the first element in an innermost output row.
+
+        CPU block copies recover coordinates instead of using _apply_terms:
+        with power-of-two axes this reduces to shifts and masks.
+        """
         var result = 0
-        var remaining = output_index
-        comptime if Self.output_size > 0:
-            comptime for j in range(Self._output_axis_count - 1, -1, -1):
-                comptime axis = Self._output_axes[j]
-                comptime size = Self._sizes[axis]
-                comptime stride = Self._strides[axis]
-                result += (remaining % size) * stride
-                remaining //= size
-        remaining = reduction_index
-        comptime if Self.reduction_size > 0:
-            comptime for j in range(Self._reduced_axis_count - 1, -1, -1):
-                comptime axis = Self._reduced_axes[j]
-                comptime size = Self._sizes[axis]
-                comptime stride = Self._strides[axis]
-                result += (remaining % size) * stride
+        var remaining = UInt(row)
+        comptime for j in range(len(Self._plan.output_axes) - 2, -1, -1):
+            comptime axis = Self._plan.output_axes[j]
+            comptime size = UInt(Self._plan.axis_sizes[axis])
+            comptime stride = Self._plan.source_strides[axis]
+            comptime if j == 0:
+                result += Int(remaining) * stride
+            else:
+                result += Int(remaining % size) * stride
                 remaining //= size
         return result
 
@@ -206,7 +290,7 @@ struct StaticRecipe[
                     copy_block(
                         source,
                         destination,
-                        self._index(output_base),
+                        self._row_index(row),
                         output_base,
                         inner_size,
                         inner_stride,
@@ -228,7 +312,9 @@ struct StaticRecipe[
                     )
                     for r in range(Self.reduction_size):
                         result = combine[reduction](
-                            result, source[self._index(out_index, r)], r == 0
+                            result,
+                            source[self.source_index(out_index, r)],
+                            r == 0,
                         )
                     comptime if reduction == .mean:
                         result /= Scalar[dtype](Self.reduction_size)
@@ -257,7 +343,7 @@ struct StaticRecipe[
         reduction: Reduction
     ](self, source: ImmSpan[Bool, _], destination: Span[mut=True, Bool, _]):
         def index(row: Int, r: Int) {var self} -> Int:
-            return self._index(row, r)
+            return self.source_index(row, r)
 
         bool_rows(
             source,
@@ -302,6 +388,7 @@ struct StaticRecipe[
         origin=origin,
         operation=Self.operation,
         axes=Self.axes,
+        lengths=Self.lengths,
     ]:
         """Borrow a static rearrange or repeat; reduction views fail compilation.
         """
@@ -315,6 +402,7 @@ struct StaticRecipe[
             origin=origin,
             operation=Self.operation,
             axes=Self.axes,
+            lengths=Self.lengths,
         ](source)
 
 
@@ -325,11 +413,16 @@ struct StaticTensorView[
     Element: TrivialRegisterPassable & Defaultable,
     operation: Operation = .rearrange,
     axes: StringLiteral = "",
+    lengths: List[Int] = List[Int](),
 ](Sized, TrivialRegisterPassable):
     """Borrowed storage; no runtime shape lists or pattern dictionaries."""
 
     comptime Recipe = StaticRecipe[
-        Self.pattern, *Self.dimensions, operation=Self.operation, axes=Self.axes
+        Self.pattern,
+        *Self.dimensions,
+        operation=Self.operation,
+        axes=Self.axes,
+        lengths=Self.lengths,
     ]
     var _source: Span[Self.Element, Self.origin]
 
@@ -352,7 +445,7 @@ struct StaticTensorView[
     def __getitem__(self, index: Int) raises -> Self.Element:
         if index < 0 or index >= len(self):
             raise Error("Static view index is outside its logical shape")
-        return self._source[Self.Recipe()._index(index)]
+        return self._source[Self.Recipe.source_index(index)]
 
     def materialize(self) raises -> List[Self.Element]:
         """Copy borrowed values into independent contiguous storage."""
@@ -378,7 +471,7 @@ struct StaticTensorView[
                 _copy_block(
                     self._source,
                     destination,
-                    Self.Recipe()._index(start),
+                    Self.Recipe._row_index(row),
                     start,
                     inner,
                     Self.Recipe._inner_stride,

@@ -1,6 +1,16 @@
 # Changelog
 
-## 0.2.0 (unreleased)
+## Unreleased
+
+`StaticRecipe.source_index` and `batched_source_index` expose the compile-time
+index math for caller-launched kernels, including reductions and an outermost
+batch axis sized at run time. Compile checks cover NVIDIA, AMD and Apple targets;
+AMD execution is unmeasured.
+`lengths` supplies static axis lengths from compile-time parameters.
+Static index math needs fewer instructions and closes the CPU gap for axis lengths
+that are not powers of two.
+
+## 0.2.0
 
 Mojo 1.2.0 and MAX Core 26.7.0. Indexed row gather, deterministic scatter,
 mask selection and segmented sums on CPU and GPU. Reusable device plans with

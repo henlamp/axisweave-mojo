@@ -30,6 +30,7 @@ CHECKS = [
     "check_buffers.py",
     "check_properties.py",
     "check_indexed.py",
+    "check_static_index.py",
     "check_docs.py",
 ]
 

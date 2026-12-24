@@ -38,6 +38,11 @@ gather/scatter, masks and segmented reductions. Device inputs remain on-device.
 Float32 runs on Metal and CUDA; Float64 runs on CPU and CUDA. MAX matmul on
 NVIDIA requires cuBLAS.
 
+`StaticRecipe.source_index` provides the compile-time index math for
+[your own kernels](docs/libraries/axisweave.md#staticrecipe-in-your-own-kernel).
+It also compiles for AMD (gfx942, gfx1100, gfx1201), but has not been run or
+timed there. The device plans above remain Metal and CUDA only.
+
 Version 0.2.0 targets Mojo 1.2.0 and MAX Core 26.7.0 on macOS ARM64 and Linux x86-64.
 
 [API](docs/libraries/axisweave.md) · [GPU example](examples/gpu_sensor_features.mojo) ·
