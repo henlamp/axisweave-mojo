@@ -9,6 +9,9 @@ AMD execution is unmeasured.
 `lengths` supplies static axis lengths from compile-time parameters.
 Static index math needs fewer instructions and closes the CPU gap for axis lengths
 that are not powers of two.
+CPU transforms copy adjacent source axes as one block. Prepared dynamic transforms
+and reductions walk their axes instead of recomputing each index. Results and
+reduction order are unchanged.
 
 ## 0.2.0
 

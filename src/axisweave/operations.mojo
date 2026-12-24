@@ -9,7 +9,7 @@ from .kinds import Operation, Reduction
 from ._kernels import (
     copy_rows,
     execute_reduction,
-    bool_rows,
+    bool_reduce,
 )
 from .custom import ReductionValues, reduce_custom
 from ._buffers import _require_disjoint
@@ -155,16 +155,7 @@ def _execute_bool(
         copy_rows(recipe, source, destination)
         return
 
-    def index(row: Int, r: Int) {imm recipe} -> Int:
-        return recipe._source_index(row, r)
-
-    bool_rows(
-        source,
-        destination,
-        recipe.reduction_size,
-        reduction if recipe.operation == .reduce else Reduction.any,
-        index,
-    )
+    bool_reduce(recipe, source, destination, reduction)
 
 
 def execute_into(

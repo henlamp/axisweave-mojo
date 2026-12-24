@@ -66,12 +66,58 @@ def affine_stride(recipe: _RecipeData, axes: Span[Int, _]) -> Int:
     return step
 
 
-@inline(.always)
-def _copy_extent(recipe: _RecipeData) -> Tuple[Int, Int]:
-    if len(recipe.output_axes) == 0:
-        return 1, 0
-    var axis = recipe.output_axes[len(recipe.output_axes) - 1]
-    return recipe.axis_sizes[axis], recipe.source_strides[axis]
+@fieldwise_init
+struct AxisRun(ImplicitlyCopyable):
+    """An affine run over the innermost axes; `outer` leading axes remain."""
+
+    var size: Int
+    var stride: Int
+    var outer: Int
+
+
+def innermost_run(recipe: _RecipeData, axes: Span[Int, _]) -> AxisRun:
+    """Merge innermost axes that advance through the source with one stride."""
+    var run = AxisRun(1, 0, len(axes))
+    while run.outer > 0:
+        var axis = axes[run.outer - 1]
+        var size = recipe.axis_sizes[axis]
+        var stride = recipe.source_strides[axis]
+        if size != 1:
+            if run.size == 1:
+                run.stride = stride
+            elif stride != run.stride * run.size:
+                break
+            run.size *= size
+        run.outer -= 1
+    return run
+
+
+def walk[
+    Body: def(Int, Int) -> None, //
+](
+    recipe: _RecipeData,
+    axes: Span[Int, _],
+    levels: Int,
+    start: Int,
+    body: Body,
+    position: Int = 0,
+    level: Int = 0,
+) -> Int:
+    """Visit the leading axes in row-major order without allocating.
+
+    Calls body(position, source_index) and returns the next position.
+    """
+    if level == levels:
+        body(position, start)
+        return position + 1
+    var axis = axes[level]
+    var stride = recipe.source_strides[axis]
+    var next = position
+    for i in range(recipe.axis_sizes[axis]):
+        next = walk(
+            recipe, axes, levels, start + i * stride, body, next, level + 1
+        )
+    return next
 
 
 def copy_rows[
@@ -83,19 +129,15 @@ def copy_rows[
 ):
     if recipe.output_size == 0:
         return
-    var extent = _copy_extent(recipe)
-    var inner = extent[0]
-    var stride = extent[1]
-    for row in range(recipe.output_size // inner):
-        var start = row * inner
+    var axes = Span(recipe.output_axes)
+    var run = innermost_run(recipe, axes)
+
+    def copy(row: Int, start: Int) {imm source, imm destination, var run}:
         _copy_block(
-            source,
-            destination,
-            recipe._source_index(start),
-            start,
-            inner,
-            stride,
+            source, destination, start, row * run.size, run.size, run.stride
         )
+
+    _ = walk(recipe, axes, run.outer, recipe.input_offset, copy)
 
 
 def copy_block[
@@ -125,15 +167,39 @@ def scalar_reduce[
     source: ImmSpan[Scalar[dtype], _],
     destination: Span[mut=True, Scalar[dtype], _],
 ):
-    for out_index in range(recipe.output_size):
+    """Combine every row in the plan's row-major reduction order."""
+    var reduced = Span(recipe.reduced_axes)
+    var run = innermost_run(recipe, reduced)
+
+    def row(
+        out_index: Int, base: Int
+    ) {imm recipe, imm source, imm destination, imm reduced, var run}:
         var result = Scalar[dtype](1 if kind == .prod or kind == .all else 0)
-        for r in range(recipe.reduction_size):
-            result = combine[kind](
-                result, source[recipe._source_index(out_index, r)], r == 0
-            )
+
+        def accumulate(
+            block: Int, start: Int
+        ) {imm source, mut result, var run}:
+            # A local accumulator stays in a register across the run.
+            var value = result
+            for i in range(run.size):
+                value = combine[kind](
+                    value, source[start + i * run.stride], block + i == 0
+                )
+            result = value
+
+        if recipe.reduction_size > 0:
+            _ = walk(recipe, reduced, run.outer, base, accumulate)
         comptime if kind == .mean:
             result /= Scalar[dtype](recipe.reduction_size)
         destination[out_index] = result
+
+    _ = walk(
+        recipe,
+        Span(recipe.output_axes),
+        len(recipe.output_axes),
+        recipe.input_offset,
+        row,
+    )
 
 
 def execute_reduction[
@@ -198,6 +264,54 @@ def sum_rows[
         dp.unsafe_store(out_index, result)
 
     vectorize[simd_width_of[dtype]()](len(destination), body)
+
+
+def bool_reduce(
+    recipe: _RecipeData,
+    source: ImmSpan[Bool, _],
+    destination: Span[mut=True, Bool, _],
+    reduction: Reduction,
+):
+    """Reduce Bool rows with any/all; empty rows keep the identity."""
+    var reduced = Span(recipe.reduced_axes)
+    var run = innermost_run(recipe, reduced)
+    var identity = reduction == .all
+
+    def row(
+        out_index: Int, base: Int
+    ) {
+        imm recipe,
+        imm source,
+        imm destination,
+        imm reduced,
+        var run,
+        var identity,
+    }:
+        var result = identity
+
+        def scan(
+            block: Int, start: Int
+        ) {imm source, mut result, var run, var identity}:
+            # One value that differs from the identity decides the row.
+            if result != identity:
+                return
+            for i in range(run.size):
+                if source[start + i * run.stride] != identity:
+                    result = not identity
+                    return
+
+        if recipe.reduction_size > 0:
+            _ = walk(recipe, reduced, run.outer, base, scan)
+        destination[out_index] = result
+
+    if recipe.output_size > 0:
+        _ = walk(
+            recipe,
+            Span(recipe.output_axes),
+            len(recipe.output_axes),
+            recipe.input_offset,
+            row,
+        )
 
 
 def bool_rows[

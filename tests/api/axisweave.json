@@ -351,9 +351,6 @@
       "def execute_into( recipe: TransformRecipe, source: ImmSpan[Bool, _], destination: Span[mut=True, Bool, _], reduction: Reduction = .any, ) raises",
       "def execute_into[ dtype: DType, // ]( recipe: TransformRecipe, source: ImmSpan[Scalar[dtype], _], destination: Span[mut=True, Scalar[dtype], _], reduction: Reduction = .sum, ) raises"
     ],
-    "operations.index": [
-      "def index(row: Int, r: Int) {imm recipe} -> Int"
-    ],
     "operations.rearrange": [
       "def rearrange( source: ImmSpan[Bool, _], shape: Span[Int, _], pattern: String, axes_lengths: Dict[String, Int] = Dict[String, Int](), ) raises -> List[Bool]",
       "def rearrange[ dtype: DType, // ]( source: ImmSpan[Scalar[dtype], _], shape: Span[Int, _], pattern: String, axes_lengths: Dict[String, Int] = Dict[String, Int](), ) raises -> List[Scalar[dtype]]"

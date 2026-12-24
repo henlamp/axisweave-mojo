@@ -5,7 +5,15 @@
 
 from std.collections import Array, Dict, ImmSpan, List, Span
 from .kinds import Operation, Reduction
-from ._kernels import affine_stride, combine, sum_rows, copy_block, bool_rows
+from ._kernels import (
+    AxisRun,
+    affine_stride,
+    bool_rows,
+    combine,
+    copy_block,
+    innermost_run,
+    sum_rows,
+)
 from .pattern import _RecipeData, plan, _integer
 from ._buffers import _require_disjoint, _copy_block
 
@@ -124,16 +132,8 @@ def _flat_reduction_step(plan: _RecipeData) -> Int:
     return affine_stride(plan, Span(plan.reduced_axes))
 
 
-def _last_size(plan: _RecipeData) -> Int:
-    if len(plan.output_axes) == 0:
-        return 1
-    return plan.axis_sizes[plan.output_axes[len(plan.output_axes) - 1]]
-
-
-def _last_stride(plan: _RecipeData) -> Int:
-    if len(plan.output_axes) == 0:
-        return 0
-    return plan.source_strides[plan.output_axes[len(plan.output_axes) - 1]]
+def _output_run(plan: _RecipeData) -> AxisRun:
+    return innermost_run(plan, Span(plan.output_axes))
 
 
 struct StaticRecipe[
@@ -170,8 +170,7 @@ struct StaticRecipe[
         and Self._output_step >= 0
         and Self._reduction_step >= 0
     )
-    comptime _inner_size = _last_size(Self._plan)
-    comptime _inner_stride = _last_stride(Self._plan)
+    comptime _run = _output_run(Self._plan)
 
     def __init__(out self):
         pass
@@ -222,14 +221,14 @@ struct StaticRecipe[
     @staticmethod
     @inline(.always)
     def _row_index(row: Int) -> Int:
-        """Source position of the first element in an innermost output row.
+        """Source position of the first element in a contiguous output run.
 
         CPU block copies recover coordinates instead of using _apply_terms:
         with power-of-two axes this reduces to shifts and masks.
         """
         var result = 0
         var remaining = UInt(row)
-        comptime for j in range(len(Self._plan.output_axes) - 2, -1, -1):
+        comptime for j in range(Self._run.outer - 1, -1, -1):
             comptime axis = Self._plan.output_axes[j]
             comptime size = UInt(Self._plan.axis_sizes[axis])
             comptime stride = Self._plan.source_strides[axis]
@@ -283,8 +282,8 @@ struct StaticRecipe[
             return
         else:
             comptime if Self.operation != .reduce:
-                comptime inner_size = Self._inner_size
-                comptime inner_stride = Self._inner_stride
+                comptime inner_size = Self._run.size
+                comptime inner_stride = Self._run.stride
                 for row in range(Self.output_size // inner_size):
                     var output_base = row * inner_size
                     copy_block(
@@ -465,7 +464,7 @@ struct StaticTensorView[
 
     def _copy_into(self, destination: Span[mut=True, Self.Element, _]):
         comptime if Self.Recipe.output_size > 0:
-            comptime inner = Self.Recipe._inner_size
+            comptime inner = Self.Recipe._run.size
             for row in range(Self.Recipe.output_size // inner):
                 var start = row * inner
                 _copy_block(
@@ -474,5 +473,5 @@ struct StaticTensorView[
                     Self.Recipe._row_index(row),
                     start,
                     inner,
-                    Self.Recipe._inner_stride,
+                    Self.Recipe._run.stride,
                 )
