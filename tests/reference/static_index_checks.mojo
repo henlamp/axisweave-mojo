@@ -2,7 +2,7 @@
 """Shared static-index checks and the patch layout used by test and benchmark."""
 from std.collections import List, Span
 from std.testing import assert_equal
-from axisweave import Operation, StaticRecipe
+from axisweave import Operation, StaticEinsum, StaticRecipe
 
 comptime PatchRecipe[Side: Int, Patch: Int] = StaticRecipe[
     "(gy y) (gx x) c -> gy gx (y x c)",
@@ -62,3 +62,24 @@ def check_recipe[
         assert_equal(len(copied), len(wanted), label)
         for i in range(len(copied)):
             assert_equal(copied[i], wanted[i], label)
+
+
+def check_contraction[
+    pattern: StringLiteral,
+    operand: Int,
+    axes: StringLiteral,
+    lengths: List[Int] = List[Int](),
+](wanted: Span[Int, _], size: Int) raises:
+    """Compare one operand's index; reduction indices are innermost."""
+    comptime Recipe = StaticEinsum[pattern, axes=axes, lengths=lengths]
+    comptime reduced = Recipe.reduction_size
+    var label = String(pattern)
+    assert_equal(Recipe.operand_size[operand](), size, label)
+    assert_equal(Recipe.output_size * reduced, len(wanted), label)
+    for i in range(Recipe.output_size):
+        for r in range(reduced):
+            assert_equal(
+                Recipe.source_index[operand](i, r),
+                wanted[i * reduced + r],
+                label,
+            )

@@ -115,6 +115,7 @@ class ReleaseContracts(unittest.TestCase):
                                 "max_dispatch",
                                 "gpu_replay",
                                 "gpu_dynamic",
+                                "gpu_static_index",
                             )
                         },
                         "float64_cuda": "hardware precision contracts passed",

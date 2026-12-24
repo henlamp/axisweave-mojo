@@ -1,4 +1,4 @@
-"""Check StaticRecipe.source_index against einops and compile it for five GPUs."""
+"""Check static source indices against einops/NumPy and compile them for five GPUs."""
 
 from __future__ import annotations
 
@@ -60,6 +60,25 @@ CASES = [
 ]  # fmt: skip
 
 
+# pattern, axis lengths
+CONTRACTIONS = [
+    ("a k, k b -> a b", {"a": 2, "k": 3, "b": 4}),
+    ("a k, b k -> b a", {"a": 2, "k": 3, "b": 4}),
+    ("n a k, n k b -> n a b", {"n": 2, "a": 3, "k": 4, "b": 2}),
+    ("n a k, k b -> n a b", {"n": 2, "a": 3, "k": 4, "b": 2}),
+    ("a k l, l k b -> b a", {"a": 2, "k": 3, "l": 2, "b": 3}),
+    ("a, b -> a b", {"a": 3, "b": 4}),
+    ("a, a ->", {"a": 5}),
+    ("a a -> a", {"a": 4}),
+    ("a a, a b -> b", {"a": 3, "b": 2}),
+    (", a -> a", {"a": 3}),
+    ("a b, b c, c d -> a d", {"a": 2, "b": 3, "c": 2, "d": 3}),
+    ("a k, k b -> a b", {"a": 1, "k": 1, "b": 4}),
+    ("a k, k b -> a b", {"a": 2, "k": 0, "b": 3}),
+    ("a k, k b -> a b", {"a": 0, "k": 2, "b": 3}),
+]
+
+
 def random_cases(count, seed=20261224):
     """Random axis orders over split inputs, with repeats and reductions."""
     rng = random.Random(seed)
@@ -101,14 +120,41 @@ def reference(operation, tensor, pattern, lengths, removed):
     return einops.rearrange(tensor, pattern, **lengths).reshape(-1, 1)
 
 
+def operand_positions(pattern, lengths):
+    """Index every operand with NumPy over output axes, then summed axes."""
+    left, right = pattern.split("->")
+    terms = [term.split() for term in left.split(",")]
+    order = right.split()
+    order += [name for name in dict.fromkeys(sum(terms, [])) if name not in order]
+    grid = dict(zip(order, np.indices([lengths[name] for name in order]), strict=True))
+    for term in terms:
+        shape = [lengths[name] for name in term]
+        operand = np.arange(int(np.prod(shape))).reshape(shape)
+        if term:
+            positions = operand[tuple(grid[name] for name in term)]
+        else:
+            positions = np.zeros([lengths[name] for name in order], dtype=int)
+        yield operand.size, positions.reshape(-1)
+
+
 def ints(values):
     return "[" + ", ".join(map(str, values)) + "]"
+
+
+def length_forms(lengths):
+    """Literal lengths and a lengths list must describe the same recipe."""
+    literal = " ".join(f"{name}={size}" for name, size in lengths.items())
+    forms = [f'axes="{literal}"']
+    if lengths:
+        names, sizes = " ".join(lengths), ints(lengths.values())
+        forms.append(f'axes="{names}", lengths={sizes}')
+    return forms
 
 
 def index_fixture(cases):
     source = [
         "from std.collections import List, Span",
-        "from static_index_checks import check_recipe",
+        "from static_index_checks import check_contraction, check_recipe",
     ]
     for number, (operation, shape, pattern, lengths, removed) in enumerate(cases):
         tensor = np.arange(int(np.prod(shape))).reshape(shape)
@@ -120,12 +166,6 @@ def index_fixture(cases):
         )
         recipe = ", ".join([json.dumps(pattern), *map(str, shape)])
         recipe += f", operation=.{operation}"
-        # Literal lengths and a lengths list must describe the same recipe.
-        literal = " ".join(f"{name}={size}" for name, size in lengths.items())
-        forms = [f'axes="{literal}"']
-        if lengths:
-            names, sizes = " ".join(lengths), ints(lengths.values())
-            forms.append(f'axes="{names}", lengths={sizes}')
         append_case(
             source,
             number,
@@ -134,12 +174,22 @@ def index_fixture(cases):
                 f"var batched: List[Int] = {ints(batched.reshape(-1))}",
                 *(
                     f"check_recipe[{recipe}, {form}](Span(wanted), Span(batched), {BATCH})"
-                    for form in forms
+                    for form in length_forms(lengths)
                 ),
             ],
         )
+    count = len(cases)
+    for pattern, lengths in CONTRACTIONS:
+        lines = []
+        for operand, (size, wanted) in enumerate(operand_positions(pattern, lengths)):
+            lines.append(f"var wanted{operand}: List[Int] = {ints(wanted)}")
+            lines += [
+                f'check_contraction["{pattern}", {operand}, {form}](Span(wanted{operand}), {size})'
+                for form in length_forms(lengths)
+            ]
+        count = append_case(source, count, lines)
     source.append("\ndef main() raises:")
-    source.extend(f"    case_{number}()" for number in range(len(cases)))
+    source.extend(f"    case_{number}()" for number in range(count))
     return "\n".join(source) + "\n"
 
 
@@ -171,7 +221,10 @@ def main():
     fixture = FIXTURES / "static_index.mojo"
     fixture.write_text(index_fixture(cases))
     run_mojo(fixture, "static-index-references")
-    print(f"PASS: {len(cases)} recipes match einops, plain and batched", flush=True)
+    print(
+        f"PASS: {len(cases)} recipes match einops, {len(CONTRACTIONS)} contractions match NumPy",
+        flush=True,
+    )
 
     listing = run_mojo(
         ROOT / "tests/unit/static_index_kernels.mojo", "static-index-kernels", "--asm"
@@ -190,12 +243,14 @@ def main():
         print(f"{kernel:16}" + "".join(f"{row[target]:10}" for target in targets))
 
     reject("reject_static_lengths.mojo", "Invalid static einops recipe")
-    print("PASS: a bare axis name without a length is rejected", flush=True)
+    reject("reject_static_einsum.mojo", "Invalid static contraction")
+    print("PASS: axes without a length are rejected", flush=True)
     write_report(
         REPORTS / "static-index-verification.json",
         {
             "status": "passed",
             "reference_recipes": len(cases),
+            "reference_contractions": len(CONTRACTIONS),
             "einops": einops.__version__,
             "numpy": np.__version__,
             "instructions": counts,

@@ -18,6 +18,7 @@ from .static import StaticRecipe, StaticTensorView
 from .packing import PackRecipe, packing_plan, unpacking_plan, pack, unpack
 from .shapes import parse_shape
 from .contraction import EinsumRecipe, einsum_plan, einsum
+from .static_contraction import StaticEinsum
 from .mixing import MixRecipe, mix_plan
 from .custom import ReductionValues, reduce_custom, reduce_custom_into
 from .indexed import gather_rows, scatter_rows_into, masked_rows, segment_sum

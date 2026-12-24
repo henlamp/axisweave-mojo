@@ -77,8 +77,8 @@ indices, selected count, feature scale and bias. Invalid index/count data and
 unused output rows yield zero rather than out-of-range memory access. The core
 library only requires MAX Core; the Graph consumer uses the matching full MAX runtime.
 
-`StaticRecipe.source_index` and `batched_source_index` contain no device API and
-can be called from caller-launched kernels. Compilation is checked for sm_86,
+The static index functions of `StaticRecipe` and `StaticEinsum` contain no device
+API and can be called from caller-launched kernels. Compilation is checked for sm_86,
 gfx942, gfx1100, gfx1201 and apple-m4. AMD has compilation checks only: no
 execution or run time has been measured, and Axisweave has no HIP device plans.
 

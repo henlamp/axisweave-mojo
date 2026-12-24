@@ -24,6 +24,29 @@ struct _Prepared(Copyable):
     var valid: Bool
 
 
+def _axis_lengths(axes: String, lengths: List[Int]) raises -> Dict[String, Int]:
+    """Read name=length entries; bare names take the next length in order."""
+    var hints = Dict[String, Int]()
+    var used = 0
+    for entry in axes.split():
+        var parts = String(entry).split("=")
+        if len(parts) > 2:
+            raise Error("Static axes use name=length or name entries")
+        var name = String(parts[0])
+        if name in hints:
+            raise Error("Duplicate static axis length")
+        if len(parts) == 2:
+            hints[name] = _integer(String(parts[1]))
+        else:
+            if used == len(lengths):
+                raise Error("Static axis name without a length")
+            hints[name] = lengths[used]
+            used += 1
+    if used != len(lengths):
+        raise Error("More static lengths than bare axis names")
+    return hints^
+
+
 def _make_static_plan[
     pattern: StringLiteral,
     operation: Operation,
@@ -35,26 +58,7 @@ def _make_static_plan[
     comptime for i in range(len(shape)):
         sizes[i] = shape[i]
     try:
-        var hints = Dict[String, Int]()
-        var values = materialize[lengths]()
-        var used = 0
-        for entry in String(axes).split():
-            var parts = String(entry).split("=")
-            if len(parts) > 2:
-                raise Error("Static axes use name=length or name entries")
-            var name = String(parts[0])
-            if name in hints:
-                raise Error("Duplicate static axis length")
-            if len(parts) == 2:
-                hints[name] = _integer(String(parts[1]))
-            else:
-                # Bare names take the next compile-time length in order.
-                if used == len(values):
-                    raise Error("Static axis name without a length")
-                hints[name] = values[used]
-                used += 1
-        if used != len(values):
-            raise Error("More static lengths than bare axis names")
+        var hints = _axis_lengths(String(axes), materialize[lengths]())
         return _Prepared(
             plan(String(pattern), Span(sizes), operation, hints)._data.copy(),
             True,
@@ -86,7 +90,9 @@ def _array[count: Int](values: List[Int]) -> Array[Int, count]:
     return result^
 
 
-def _index_terms(plan: _RecipeData, axes: List[Int]) -> List[Int]:
+def _index_terms(
+    sizes: List[Int], strides: List[Int], axes: List[Int]
+) -> List[Int]:
     """Lower a row-major index over axes to (divisor, step) pairs.
 
     With q = index // divisor, the coordinate of axis j is
@@ -96,15 +102,15 @@ def _index_terms(plan: _RecipeData, axes: List[Int]) -> List[Int]:
     """
     var terms = List[Int]()
     for axis in axes:
-        if plan.axis_sizes[axis] == 0:
+        if sizes[axis] == 0:
             return terms^
     var divisor = 1
     var covered = 0
     for j in range(len(axes) - 1, -1, -1):
-        var size = plan.axis_sizes[axes[j]]
+        var size = sizes[axes[j]]
         if size == 1:
             continue
-        var stride = plan.source_strides[axes[j]]
+        var stride = strides[axes[j]]
         if stride != covered:
             terms.append(divisor)
             terms.append(stride - covered)
@@ -158,9 +164,13 @@ struct StaticRecipe[
     comptime output_size = Self._plan.output_size
     comptime output_rank = len(Self._plan.output_shape)
     comptime _output_shape = _array[Self.output_rank](Self._plan.output_shape)
-    comptime _output_terms = _index_terms(Self._plan, Self._plan.output_axes)
+    comptime _output_terms = _index_terms(
+        Self._plan.axis_sizes, Self._plan.source_strides, Self._plan.output_axes
+    )
     comptime _reduction_terms = _index_terms(
-        Self._plan, Self._plan.reduced_axes
+        Self._plan.axis_sizes,
+        Self._plan.source_strides,
+        Self._plan.reduced_axes,
     )
     comptime reduction_size = Self._plan.reduction_size
     comptime _output_step = _flat_output_step(Self._plan)

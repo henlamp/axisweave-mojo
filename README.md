@@ -38,7 +38,7 @@ gather/scatter, masks and segmented reductions. Device inputs remain on-device.
 Float32 runs on Metal and CUDA; Float64 runs on CPU and CUDA. MAX matmul on
 NVIDIA requires cuBLAS.
 
-`StaticRecipe.source_index` provides the compile-time index math for
+`StaticRecipe` and `StaticEinsum` provide compile-time index math for
 [your own kernels](docs/libraries/axisweave.md#staticrecipe-in-your-own-kernel).
 It also compiles for AMD (gfx942, gfx1100, gfx1201), but has not been run or
 timed there. The device plans above remain Metal and CUDA only.

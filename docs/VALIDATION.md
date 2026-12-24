@@ -17,12 +17,12 @@ Float32; CUDA also tests Float64. `--compile-only` checks NVIDIA code generation
 without hardware execution. NVIDIA matmul needs cuBLAS; run
 `uv run python tools/check_gpu.py --cuda-blas-missing` on a CUDA host without it.
 
-`tools/check_static_index.py` compares `StaticRecipe.source_index` with einops,
-compiles a custom kernel for sm_86, gfx942, gfx1100, gfx1201 and apple-m4 without
-a GPU, and prints instruction counts next to a hand-written index. Counts are
+`tools/check_static_index.py` compares static indices with einops and NumPy,
+compiles custom kernels for sm_86, gfx942, gfx1100, gfx1201 and apple-m4 without
+a GPU, and prints instruction counts next to hand-written indices. Counts are
 static and are not run times; the Apple listing is LLVM IR.
 Run `uv run mojo run -I src -I tests/reference benchmarks/static_index_benchmark.mojo`
-to time both forms on the CPU.
+to time both forms on the CPU. `check_gpu.py` runs the same kernels on hardware.
 
 Historical [CPU and package checks](https://github.com/henlamp/axisweave-mojo/actions/runs/38909412932),
 [Metal](evidence/020-metal.json) and [RTX 3070](evidence/020-cuda.json) reports

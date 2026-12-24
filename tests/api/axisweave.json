@@ -8,6 +8,7 @@
     "PackRecipe",
     "Reduction",
     "ReductionValues",
+    "StaticEinsum",
     "StaticRecipe",
     "StaticTensorView",
     "TensorView",
@@ -498,6 +499,33 @@
     ],
     "static.StaticTensorView.shape": [
       "def shape(self) -> Array[Int, Self.Recipe.output_rank]"
+    ],
+    "static_contraction.StaticEinsum": [
+      "struct StaticEinsum[ pattern: StringLiteral, axes: StringLiteral = \"\", lengths: List[Int] = List[Int](), ](ImplicitlyCopyable)"
+    ],
+    "static_contraction.StaticEinsum.__init__": [
+      "def __init__(out self)"
+    ],
+    "static_contraction.StaticEinsum.operand_count": [
+      "comptime operand_count = len(Self._plan.shapes)"
+    ],
+    "static_contraction.StaticEinsum.operand_size": [
+      "def operand_size[operand: Int]() -> Int"
+    ],
+    "static_contraction.StaticEinsum.output_rank": [
+      "comptime output_rank = Self._plan.output_rank"
+    ],
+    "static_contraction.StaticEinsum.output_shape": [
+      "def output_shape() -> Array[Int, Self.output_rank]"
+    ],
+    "static_contraction.StaticEinsum.output_size": [
+      "comptime output_size = Self._plan.extent(0, Self.output_rank)"
+    ],
+    "static_contraction.StaticEinsum.reduction_size": [
+      "comptime reduction_size = Self._plan.extent("
+    ],
+    "static_contraction.StaticEinsum.source_index": [
+      "def source_index[ operand: Int ](output_index: Int, reduction_index: Int = 0) -> Int"
     ],
     "view.TensorView": [
       "struct TensorView[ Element: TrivialRegisterPassable & Defaultable, origin: Origin[mut=False] ](Copyable, Sized)"

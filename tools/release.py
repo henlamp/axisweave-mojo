@@ -101,6 +101,7 @@ def require_gpu_evidence(directory):
             "max_dispatch",
             "gpu_replay",
             "gpu_dynamic",
+            "gpu_static_index",
         ):
             if report.get(check) != "native GPU contracts passed":
                 raise ValueError(f"Missing GPU check: {backend} {check}")

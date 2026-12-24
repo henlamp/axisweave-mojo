@@ -7,6 +7,7 @@ from std.algorithm import vectorize
 from std.collections import Dict, ImmSpan, List, Span
 from std.sys import simd_width_of
 from .pattern import _check_name, _multiply, _product, _numeric
+from ._pair_contraction import contract_pair
 from ._sources import _Sources, _OwnedSources, _BorrowedSources
 
 
@@ -189,6 +190,17 @@ struct EinsumRecipe(Copyable):
         if reduction_count == 0:
             for i in range(output_count):
                 destination[i] = 0
+            return
+        if len(sources) == 2:
+            contract_pair(
+                sources.pointer(0),
+                sources.pointer(1),
+                destination.unsafe_ptr(),
+                Span(self._sizes),
+                Span(self._strides[0]),
+                Span(self._strides[1]),
+                self._output_rank,
+            )
             return
         var sizes = Span(self._sizes)
         var strides = Span(self._strides)

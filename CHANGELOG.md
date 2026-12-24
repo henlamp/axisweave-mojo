@@ -6,12 +6,15 @@
 index math for caller-launched kernels, including reductions and an outermost
 batch axis sized at run time. Compile checks cover NVIDIA, AMD and Apple targets;
 AMD execution is unmeasured.
+`StaticEinsum` provides the same index math for contractions, per operand.
 `lengths` supplies static axis lengths from compile-time parameters.
 Static index math needs fewer instructions and closes the CPU gap for axis lengths
 that are not powers of two.
 CPU transforms copy adjacent source axes as one block. Prepared dynamic transforms
 and reductions walk their axes instead of recomputing each index. Results and
 reduction order are unchanged.
+Two-operand CPU contractions use a dedicated kernel with wider SIMD steps. The
+summation order is unchanged, but fused multiply-add can change the last digits.
 
 ## 0.2.0
 

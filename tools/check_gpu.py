@@ -265,6 +265,7 @@ def check_gpu(args, compiler_flags, verified, include):
                 ("max_dispatch", 3),
                 ("gpu_replay", 5),
                 ("gpu_dynamic", 20),
+                ("gpu_static_index", 5),
             )
         ),
     )
@@ -278,9 +279,6 @@ def check_gpu(args, compiler_flags, verified, include):
         for name, stem, label, minimum, maximum, field, tokens in specifications:
             artifact = BUILD / f"{stem}-{arch}.s"
             folder = "reference" if name == "gpu_references" else "integration"
-            imports = (
-                ["-I", ROOT / "tests/reference"] if name == "gpu_references" else []
-            )
             run(
                 [
                     MOJO,
@@ -293,7 +291,8 @@ def check_gpu(args, compiler_flags, verified, include):
                     arch,
                     "-I",
                     include,
-                    *imports,
+                    "-I",
+                    ROOT / "tests/reference",
                     ROOT / f"tests/{folder}/{name}.mojo",
                     "-o",
                     artifact,
@@ -368,6 +367,7 @@ def check_gpu(args, compiler_flags, verified, include):
             "max_dispatch",
             "gpu_replay",
             "gpu_dynamic",
+            "gpu_static_index",
         ):
             result = run(
                 [
@@ -377,6 +377,8 @@ def check_gpu(args, compiler_flags, verified, include):
                     "--Werror",
                     "-I",
                     include,
+                    "-I",
+                    ROOT / "tests/reference",
                     ROOT / f"tests/integration/{name}.mojo",
                 ],
                 f"{name}-run",

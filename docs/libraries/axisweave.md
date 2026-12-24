@@ -86,6 +86,47 @@ Launch it like any other kernel, for example with
 - Both functions are independent of the element type, do not allocate or raise,
   and need no `DeviceContext`.
 
+`StaticEinsum` does the same for contractions. Every axis needs a length; operand
+shapes follow from the pattern. `source_index[operand]` maps an output index and
+a reduction index to one operand:
+
+```mojo
+from axisweave import StaticEinsum
+from max.gpu import global_idx
+from std.memory import Pointer
+
+comptime Buffer = Pointer[Float32, MutAnyOrigin]
+
+
+def matmul[
+    Rows: Int, Inner: Int, Columns: Int
+](left: Buffer, right: Buffer, output: Buffer):
+    comptime Recipe = StaticEinsum[
+        "row k, k column -> row column",
+        axes="row k column",
+        lengths=[Rows, Inner, Columns],
+    ]
+    var i = global_idx.x
+    if i < Recipe.output_size:
+        var total = Float32(0)
+        for r in range(Recipe.reduction_size):
+            total += (
+                left[unsafe_offset=Recipe.source_index[0](i, r)]
+                * right[unsafe_offset=Recipe.source_index[1](i, r)]
+            )
+        output[unsafe_offset=i] = total
+
+
+def main():
+    comptime Recipe = StaticEinsum["row k, k column -> row column", axes="row=2 k=3 column=4"]
+    print(Recipe.source_index[1](5, 2))  # row 1, column 1, k 2: 2 * 4 + 1 = 9
+```
+
+Bounds are again the caller's job. Diagonals and any operand count work;
+ellipsis and broadcasting of unit axes do not. For a runtime batch, split the
+output index by `output_size` and add `batch * operand_size[operand]()` for each
+operand that carries the batch.
+
 ## Dynamic use
 
 `plan(pattern, shape, operation=.rearrange, axes_lengths=..., strides=..., offset=...)`
@@ -223,10 +264,9 @@ Patterns require an explicit `->` output. They support any positive operand
 count, scalar operands/results, diagonal axes, shared-axis broadcasting and
 right-aligned ellipsis broadcasting. SIMD runs along each final output axis;
 zero-length contractions return additive zeros, including caller-provided output
-buffers. A single reduction axis uses direct strides; multiple axes advance a
-mixed-radix cursor. Non-reducing and size-one contractions need no scratch
-buffers. Other contractions cache operand offsets; only multidimensional
-reductions allocate coordinate storage. Buffers are allocated once per execution.
+buffers. Two operands use a dedicated kernel without scratch storage. Other operand
+counts cache operand offsets and advance a mixed-radix cursor when they reduce
+several axes; that scratch is allocated once per execution.
 
 `parse_shape(shape, "batch ... _ feature")` returns named lengths for use in
 other plans. `_` and ellipsis skip dimensions; numeric tokens check exact
@@ -266,7 +306,9 @@ Native contracts cover record fields, zero-size elements, alias and extent
 errors before writes; three additional compile failures check Bool lifetimes.
 
 Contraction accumulation uses ordinary floating-point arithmetic; it is not
-arbitrary precision. Framework layers, autograd and GPU execution remain outside this CPU library.
+arbitrary precision. Products are added in row-major order of the summed axes, but
+the compiler may fuse multiply and add, so last digits can differ between CPUs and
+releases. Framework layers, autograd and GPU execution remain outside this CPU library.
 
 ## Borrowed operands
 

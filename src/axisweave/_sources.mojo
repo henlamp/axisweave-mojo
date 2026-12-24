@@ -13,6 +13,11 @@ trait _Sources(Deinitable, ImplicitlyCopyable, Sized):
     def size(self, index: Int) -> Int:
         ...
 
+    def pointer(
+        self, index: Int
+    ) -> ImmPointer[Scalar[Self.dtype], ImmutAnyOrigin]:
+        ...
+
     def load[
         width: Int
     ](self, index: Int, offset: Int, stride: Int) -> SIMD[Self.dtype, width]:
@@ -34,6 +39,15 @@ struct _OwnedSources[element_dtype: DType, origin: Origin[mut=False]](_Sources):
 
     def size(self, index: Int) -> Int:
         return len(self.buffers[index])
+
+    def pointer(
+        self, index: Int
+    ) -> ImmPointer[Scalar[Self.dtype], ImmutAnyOrigin]:
+        return (
+            self.buffers[index]
+            .unsafe_ptr()
+            .unsafe_origin_cast[ImmutAnyOrigin]()
+        )
 
     def load[
         width: Int
@@ -69,6 +83,15 @@ struct _BorrowedSources[
     def size(self, index: Int) -> Int:
         return len(self.buffers[index])
 
+    def pointer(
+        self, index: Int
+    ) -> ImmPointer[Scalar[Self.dtype], ImmutAnyOrigin]:
+        return (
+            self.buffers[index]
+            .unsafe_ptr()
+            .unsafe_origin_cast[ImmutAnyOrigin]()
+        )
+
     def load[
         width: Int
     ](self, index: Int, offset: Int, stride: Int) -> SIMD[Self.dtype, width]:
@@ -101,6 +124,13 @@ struct _PairSources[
 
     def size(self, index: Int) -> Int:
         return len(self.left) if index == 0 else len(self.right)
+
+    def pointer(
+        self, index: Int
+    ) -> ImmPointer[Scalar[Self.dtype], ImmutAnyOrigin]:
+        if index == 0:
+            return self.left.unsafe_ptr().unsafe_origin_cast[ImmutAnyOrigin]()
+        return self.right.unsafe_ptr().unsafe_origin_cast[ImmutAnyOrigin]()
 
     def load[
         width: Int

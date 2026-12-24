@@ -8,6 +8,7 @@ from std.collections import Dict, ImmSpan, List, Optional, Span
 from .contraction import EinsumRecipe, einsum_plan, _axes
 from .pattern import TransformRecipe, plan, _validate_recipe
 from ._buffers import _require_disjoint
+from ._kernels import innermost_run, walk
 from ._sources import _PairSources
 
 
@@ -113,10 +114,19 @@ struct MixRecipe(Copyable):
         destination: Span[mut=True, Scalar[dtype], _],
     ):
         if self._bias:
-            for i in range(len(destination)):
-                destination[i] += bias[
-                    self._bias.value()._data._source_index(i)
-                ]
+            ref recipe = self._bias.value()._data
+            if recipe.output_size == 0:
+                return
+            var axes = Span(recipe.output_axes)
+            var run = innermost_run(recipe, axes)
+
+            def add(row: Int, start: Int) {imm bias, imm destination, var run}:
+                for i in range(run.size):
+                    destination[row * run.size + i] += bias[
+                        start + i * run.stride
+                    ]
+
+            _ = walk(recipe, axes, run.outer, recipe.input_offset, add)
 
 
 def mix_plan(
