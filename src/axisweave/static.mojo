@@ -8,7 +8,6 @@ from .kinds import Operation, Reduction
 from ._kernels import (
     AxisRun,
     affine_stride,
-    bool_rows,
     combine,
     copy_block,
     innermost_run,
@@ -351,16 +350,30 @@ struct StaticRecipe[
     def _execute_bool[
         reduction: Reduction
     ](self, source: ImmSpan[Bool, _], destination: Span[mut=True, Bool, _]):
-        def index(row: Int, r: Int) {var self} -> Int:
-            return self.source_index(row, r)
-
-        bool_rows(
-            source,
-            destination,
-            Self.reduction_size,
-            reduction if Self.operation == .reduce else Reduction.any,
-            index,
-        )
+        comptime if Self.output_size == 0:
+            return
+        else:
+            comptime if Self.operation != .reduce:
+                comptime inner = Self._run.size
+                for row in range(Self.output_size // inner):
+                    var start = row * inner
+                    _copy_block(
+                        source,
+                        destination,
+                        Self._row_index(row),
+                        start,
+                        inner,
+                        Self._run.stride,
+                    )
+            else:
+                comptime identity = reduction == .all
+                for row in range(Self.output_size):
+                    var result = identity
+                    for r in range(Self.reduction_size):
+                        if source[Self.source_index(row, r)] != identity:
+                            result = not identity
+                            break
+                    destination[row] = result
 
     def execute_into[
         reduction: Reduction = .any

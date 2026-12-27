@@ -244,7 +244,8 @@ def main():
 
     reject("reject_static_lengths.mojo", "Invalid static einops recipe")
     reject("reject_static_einsum.mojo", "Invalid static contraction")
-    print("PASS: axes without a length are rejected", flush=True)
+    reject("reject_static_einsum_ellipsis.mojo", "Invalid static contraction")
+    print("PASS: invalid static recipes and contractions are rejected", flush=True)
     write_report(
         REPORTS / "static-index-verification.json",
         {

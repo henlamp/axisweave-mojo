@@ -312,22 +312,3 @@ def bool_reduce(
             recipe.input_offset,
             row,
         )
-
-
-def bool_rows[
-    Index: def(Int, Int) -> Int, //
-](
-    source: ImmSpan[Bool, _],
-    destination: Span[mut=True, Bool, _],
-    count: Int,
-    reduction: Reduction,
-    index: Index,
-):
-    for row in range(len(destination)):
-        var result = reduction == .all
-        for r in range(count):
-            var value = source[index(row, r)]
-            result = (result or value) if reduction == .any else (
-                result and value
-            )
-        destination[row] = result

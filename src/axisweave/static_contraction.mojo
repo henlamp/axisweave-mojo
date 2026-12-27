@@ -59,6 +59,8 @@ def _plan_contraction[
         for term in inputs.split(","):
             var shape = List[Int]()
             for name in _axes(String(term)):
+                if name == "...":
+                    raise Error("Static contractions do not support ellipsis")
                 if name not in sizes:
                     raise Error("Contraction axis without a length")
                 shape.append(sizes[name])
@@ -70,6 +72,16 @@ def _plan_contraction[
         return _Contraction(einsum_plan(Span(shapes), String(pattern)))
     except:
         return _Contraction()
+
+
+def _checked_contraction[
+    pattern: StringLiteral, axes: StringLiteral, lengths: List[Int]
+]() -> _Contraction:
+    comptime prepared = _plan_contraction[pattern, axes, lengths]()
+    comptime assert (
+        len(prepared.shapes) > 0
+    ), "Invalid static contraction: check pattern, axes and lengths"
+    return materialize[prepared]()
 
 
 struct StaticEinsum[
@@ -84,7 +96,9 @@ struct StaticEinsum[
     Diagonals are supported; ellipsis and broadcasting of unit axes are not.
     """
 
-    comptime _plan = _plan_contraction[Self.pattern, Self.axes, Self.lengths]()
+    comptime _plan = _checked_contraction[
+        Self.pattern, Self.axes, Self.lengths
+    ]()
     comptime operand_count = len(Self._plan.shapes)
     comptime output_rank = Self._plan.output_rank
     comptime output_size = Self._plan.extent(0, Self.output_rank)
@@ -93,19 +107,11 @@ struct StaticEinsum[
     )
 
     def __init__(out self):
-        Self._require_valid()
-
-    @staticmethod
-    @inline(.always)
-    def _require_valid():
-        comptime assert (
-            Self.operand_count > 0
-        ), "Invalid static contraction: check pattern, axes and lengths"
+        pass
 
     @staticmethod
     def output_shape() -> Array[Int, Self.output_rank]:
         """Materialize the output dimensions in pattern order."""
-        Self._require_valid()
         comptime shape = _array[Self.output_rank](Self._plan.sizes)
         return materialize[shape]()
 
@@ -113,7 +119,6 @@ struct StaticEinsum[
     @inline(.always)
     def operand_size[operand: Int]() -> Int:
         """Return the number of elements in one contiguous row-major operand."""
-        Self._require_valid()
         comptime assert (
             0 <= operand < Self.operand_count
         ), "Contraction operand is out of range"
@@ -133,7 +138,6 @@ struct StaticEinsum[
         must keep output_index in [0, output_size) and reduction_index in range:
         other values return an unspecified index.
         """
-        Self._require_valid()
         comptime assert (
             0 <= operand < Self.operand_count
         ), "Contraction operand is out of range"
