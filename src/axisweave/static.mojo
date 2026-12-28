@@ -113,8 +113,9 @@ def _index_terms(
         if stride != covered:
             terms.append(divisor)
             terms.append(stride - covered)
-        divisor *= size
-        covered = stride * size
+        if j > 0:
+            divisor *= size
+            covered = stride * size
     return terms^
 
 

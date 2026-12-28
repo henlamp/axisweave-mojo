@@ -5,7 +5,7 @@
 
 from std.collections import Dict, ImmSpan, List, Span
 from .pattern import TransformRecipe, plan, _validate_recipe, _RecipeData
-from .kinds import Operation, Reduction
+from .kinds import Reduction
 from ._kernels import (
     copy_rows,
     execute_reduction,

@@ -15,7 +15,6 @@ from .gpu import (
 from .indexed import _row_extent
 from .contraction import EinsumRecipe
 from ._sources import _PairSources
-from .pattern import _product
 from ._cuda_blas import _require_cuda_blas
 
 
