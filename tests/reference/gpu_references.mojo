@@ -162,7 +162,9 @@ def contractions(ctx: DeviceContext[], path: String) raises:
 
 def main() raises:
     var ctx = DeviceContext()
-    assert_true(ctx.api() == "metal" or ctx.api() == "cuda")
+    assert_true(
+        ctx.api() == "metal" or ctx.api() == "cuda" or ctx.api() == "hip"
+    )
     print("DEVICE:", ctx.device().get_name(), "API:", ctx.api())
     transformations(ctx, argv()[1])
     contractions(ctx, argv()[2])

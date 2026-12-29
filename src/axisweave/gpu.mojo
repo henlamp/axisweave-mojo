@@ -56,10 +56,10 @@ def _require_gpu[dtype: DType](ctx: DeviceContext) raises:
         dtype == .float32 or dtype == .float64
     ), "GPU buffers require Float32 or Float64"
     comptime if dtype == .float64:
-        if ctx.api() != "cuda":
-            raise Error("Float64 GPU execution requires CUDA")
-    if ctx.api() != "metal" and ctx.api() != "cuda":
-        raise Error("Axisweave GPU execution requires Metal or CUDA")
+        if ctx.api() != "cuda" and ctx.api() != "hip":
+            raise Error("Float64 GPU execution requires CUDA or HIP")
+    if ctx.api() != "metal" and ctx.api() != "cuda" and ctx.api() != "hip":
+        raise Error("Axisweave GPU execution requires Metal, CUDA or HIP")
 
 
 def _require_context[

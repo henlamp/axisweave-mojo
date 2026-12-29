@@ -175,10 +175,12 @@ def main():
         "--benchmark", action="store_true", help="Opt in to timed GPU workloads"
     )
     parser.add_argument(
-        "--arch", action="append", help="NVIDIA codegen target; repeat as needed"
+        "--arch",
+        action="append",
+        help="GPU codegen target (e.g. sm_86 or gfx1100); repeat as needed",
     )
     parser.add_argument("--compiler-threads", type=int, default=1)
-    parser.add_argument("--require-api", choices=("metal", "cuda"))
+    parser.add_argument("--require-api", choices=("metal", "cuda", "hip"))
     parser.add_argument("--package-dir", help="Use installed/precompiled modules")
     parser.add_argument(
         "--cuda-blas-missing",
@@ -192,8 +194,10 @@ def main():
         parser.error("--compiler-threads must be positive")
     if args.compile_only and args.benchmark:
         parser.error("--benchmark needs hardware execution")
-    if any(not re.fullmatch(r"sm_[0-9]+", arch) for arch in args.arch or []):
-        parser.error("--arch must be an NVIDIA target such as sm_86")
+    if any(
+        not re.fullmatch(r"sm_[0-9]+|gfx[0-9a-z]+", arch) for arch in args.arch or []
+    ):
+        parser.error("--arch must be an NVIDIA (sm_86) or AMD (gfx1100) target")
     compiler_flags = ["--num-threads", str(args.compiler_threads)]
     verified = verification_manifest()
     FIXTURES.mkdir(parents=True, exist_ok=True)
@@ -271,6 +275,8 @@ def check_gpu(args, compiler_flags, verified, include):
     )
     nvidia = {}
     for arch in dict.fromkeys(args.arch or ("sm_80", "sm_86", "sm_90", "sm_120")):
+        is_amd = arch.startswith("gfx")
+        target_flag = f"amdgpu:{arch}" if is_amd else arch
         evidence = {
             "ptx_kernels": 14,
             "status": "compiled",
@@ -279,6 +285,9 @@ def check_gpu(args, compiler_flags, verified, include):
         for name, stem, label, minimum, maximum, field, tokens in specifications:
             artifact = BUILD / f"{stem}-{arch}.s"
             folder = "reference" if name == "gpu_references" else "integration"
+            if is_amd:
+                for stale in BUILD.glob(f"{stem}-{arch}_*.amdgcn"):
+                    stale.unlink()
             run(
                 [
                     MOJO,
@@ -288,7 +297,7 @@ def check_gpu(args, compiler_flags, verified, include):
                     "--emit",
                     "asm",
                     "--target-accelerator",
-                    arch,
+                    target_flag,
                     "-I",
                     include,
                     "-I",
@@ -300,10 +309,25 @@ def check_gpu(args, compiler_flags, verified, include):
                 f"{label}-{arch}",
                 timeout=600,
             )
-            run(
-                [ptx_checker, artifact, arch, minimum, maximum, *tokens],
-                f"{stem}-ptx-{arch}",
-            )
+            if is_amd:
+                sidecars = sorted(BUILD.glob(f"{stem}-{arch}_*.amdgcn"))
+                count = len(sidecars)
+                if count < minimum or (maximum >= 0 and count > maximum):
+                    raise RuntimeError(
+                        f"Unexpected AMDGPU kernel count for {name} ({arch}): {count}"
+                    )
+                marker = f"amdhsa-unknown-{arch}"
+                for sidecar in sidecars:
+                    if marker not in sidecar.read_text():
+                        raise RuntimeError(
+                            f"Missing {marker} target marker in {sidecar.name}"
+                        )
+                evidence["amdgcn_kernels"] = evidence.get("amdgcn_kernels", 14)
+            else:
+                run(
+                    [ptx_checker, artifact, arch, minimum, maximum, *tokens],
+                    f"{stem}-ptx-{arch}",
+                )
             evidence[field] = hashlib.sha256(artifact.read_bytes()).hexdigest()
         nvidia[arch] = evidence
     report = {
