@@ -79,10 +79,10 @@ library only requires MAX Core; the Graph consumer uses the matching full MAX ru
 
 The static index functions of `StaticRecipe` and `StaticEinsum` contain no device
 API and can be called from caller-launched kernels. Compilation is checked for sm_86,
-gfx942, gfx1100, gfx1201 and apple-m4. AMD has compilation checks only: no
-execution or run time has been measured, and Axisweave has no HIP device plans.
+gfx942, gfx1100, gfx1201 and apple-m4. Generic device plans accept HIP contexts.
+AMD coverage currently consists of compilation checks.
 
-GPU execution requires matching MAX Core (26.8.0 for Mojo 1.3.0), Metal or CUDA.
+GPU execution requires MAX Core 26.8.0 for Mojo 1.3.0, with Metal, CUDA or HIP.
 On CUDA, MAX matmul additionally requires a compatible cuBLAS shared library
 on the runtime library search path. Dense MAX plans check the dependency before
 execution; generic Axisweave kernels do not require it.

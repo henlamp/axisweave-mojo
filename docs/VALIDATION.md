@@ -7,14 +7,14 @@ uv run python tools/check_all.py
 uv run python tools/check_gpu.py --require-api metal --arch sm_86
 ```
 
-Use `--require-api cuda` on NVIDIA. Tests cover shapes, aliases, reductions,
+Use `--require-api cuda` on NVIDIA and `--require-api hip` on AMD. Tests cover shapes, aliases, reductions,
 lifetime rejection and independent NumPy/einops references. Reports and timings
 are generated in `.build/reports`; failures cannot retain a successful receipt.
 
 GPU checks cover strided/empty tensors, indexed operations, mask compaction,
 queued lifetimes, MAX matmul and device-resident composition. Metal supports
-Float32; CUDA also tests Float64. `--compile-only` checks NVIDIA code generation
-without hardware execution. NVIDIA matmul needs cuBLAS; run
+Float32; CUDA also tests Float64. `--compile-only` checks GPU code generation
+without hardware execution. NVIDIA matmul needs cuBLAS. Run
 `uv run python tools/check_gpu.py --cuda-blas-missing` on a CUDA host without it.
 
 `tools/check_static_index.py` compares static indices with einops and NumPy,
