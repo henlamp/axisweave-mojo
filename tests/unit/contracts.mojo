@@ -24,7 +24,7 @@ def reject_plan(
 ) raises:
     var rejected = False
     try:
-        var recipe = plan(pattern, Span(shape), strides=strides, offset=offset)
+        _ = plan(pattern, Span(shape), strides=strides, offset=offset)
     except:
         rejected = True
     assert_true(rejected, pattern)
@@ -112,7 +112,7 @@ def check_allocation_order() raises:
     recipe._data.output_size = -1
     var rejected = False
     try:
-        var result = execute(recipe, Span(source))
+        _ = execute(recipe, Span(source))
     except e:
         rejected = "extents disagree" in String(e)
     assert_true(rejected, "bad metadata must fail before allocating")
@@ -122,7 +122,7 @@ def check_allocation_order() raises:
     var empty = List[Float64]()
     rejected = False
     try:
-        var result = execute(repeated, Span(empty))
+        _ = execute(repeated, Span(empty))
     except e:
         rejected = "Source buffer" in String(e)
     assert_true(rejected)
@@ -131,7 +131,7 @@ def check_allocation_order() raises:
     ]()
     rejected = False
     try:
-        var result = static_repeat.execute(Span(empty))
+        _ = static_repeat.execute(Span(empty))
     except e:
         rejected = "Source buffer" in String(e)
     assert_true(rejected)
@@ -144,7 +144,7 @@ def check_empty_static_reduction[reduction: Reduction]() raises:
     var empty = List[Float64]()
     var rejected = False
     try:
-        var result = recipe.execute[reduction](Span(empty))
+        _ = recipe.execute[reduction](Span(empty))
     except e:
         rejected = "empty reduction" in String(e)
     assert_true(rejected, "invalid reduction must fail before allocating")
@@ -182,7 +182,7 @@ def main() raises:
     for index in [-1, 6]:
         rejected = False
         try:
-            var value = borrowed[index]
+            _ = borrowed[index]
         except:
             rejected = True
         assert_true(rejected)
@@ -197,7 +197,7 @@ def main() raises:
     var reduced = plan("a b -> a", Span(shape), .reduce)
     rejected = False
     try:
-        var bad_view = view(reduced, Span(source))
+        _ = view(reduced, Span(source))
     except:
         rejected = True
     assert_true(rejected)
@@ -205,7 +205,7 @@ def main() raises:
     malformed._data.output_axes[0] = 999
     rejected = False
     try:
-        var invalid_view = view(malformed, Span(source))
+        _ = view(malformed, Span(source))
     except:
         rejected = True
     assert_true(rejected, "malformed recipes rejected by view construction")

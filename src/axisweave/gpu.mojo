@@ -65,7 +65,7 @@ def _require_gpu[dtype: DType](ctx: DeviceContext) raises:
 def _require_context[
     dtype: DType, //
 ](ctx: DeviceContext, buffer: DeviceBuffer[dtype]) raises:
-    if buffer.context() != ctx:
+    if buffer.context_unknown() != ctx.copy().into_unknown_target():
         raise Error("Device buffer belongs to another context")
 
 
@@ -128,7 +128,7 @@ struct TypedDeviceTransform[dtype: DType](Copyable):
     """Reusable floating-point transform/reduction on buffers from one GPU context.
     """
 
-    var _ctx: DeviceContext
+    var _ctx: DeviceContext[]
     var _recipe: TransformRecipe
     var _reduction: Reduction
     var _metadata: DeviceBuffer[.int64]
@@ -136,7 +136,7 @@ struct TypedDeviceTransform[dtype: DType](Copyable):
 
     def __init__(
         out self,
-        ctx: DeviceContext,
+        ctx: DeviceContext[],
         recipe: TransformRecipe,
         reduction: Reduction = .sum,
     ) raises:
@@ -293,7 +293,7 @@ struct TypedDeviceEinsum[dtype: DType](Copyable):
     """Reusable binary floating-point contraction, including diagonals and broadcasting.
     """
 
-    var _ctx: DeviceContext
+    var _ctx: DeviceContext[]
     var _recipe: EinsumRecipe
     var _metadata: DeviceBuffer[.int64]
     var _narrow: Bool
@@ -301,7 +301,7 @@ struct TypedDeviceEinsum[dtype: DType](Copyable):
     var _left_count: Int
     var _right_count: Int
 
-    def __init__(out self, ctx: DeviceContext, recipe: EinsumRecipe) raises:
+    def __init__(out self, ctx: DeviceContext[], recipe: EinsumRecipe) raises:
         """Validate a two-operand CPU contraction plan and upload its metadata.
         """
         _require_gpu[Self.dtype](ctx)
@@ -402,7 +402,7 @@ comptime DeviceEinsum64 = TypedDeviceEinsum[.float64]
 struct TypedDeviceRows[dtype: DType](Copyable):
     """Reusable validated row-selection plan for device-owned tensors."""
 
-    var _ctx: DeviceContext
+    var _ctx: DeviceContext[]
     var _source_count: Int
     var _selected_count: Int
     var _scatter_count: Int
@@ -412,7 +412,7 @@ struct TypedDeviceRows[dtype: DType](Copyable):
 
     def __init__(
         out self,
-        ctx: DeviceContext,
+        ctx: DeviceContext[],
         rows: Int,
         width: Int,
         indices: ImmSpan[Int, _],
@@ -443,7 +443,7 @@ struct TypedDeviceRows[dtype: DType](Copyable):
         self._pairs = _upload(ctx, Span(pairs))
 
     def __init__(
-        out self, ctx: DeviceContext, width: Int, mask: ImmSpan[Bool, _]
+        out self, ctx: DeviceContext[], width: Int, mask: ImmSpan[Bool, _]
     ) raises:
         """Select rows by an immutable host mask; tensor values remain on device.
         """
@@ -516,7 +516,7 @@ struct TypedDeviceSegments[dtype: DType](Copyable):
     """Reusable contiguous segment-sum plan with device-resident tensor values.
     """
 
-    var _ctx: DeviceContext
+    var _ctx: DeviceContext[]
     var _source_count: Int
     var _count: Int
     var _width: Int
@@ -524,7 +524,7 @@ struct TypedDeviceSegments[dtype: DType](Copyable):
 
     def __init__(
         out self,
-        ctx: DeviceContext,
+        ctx: DeviceContext[],
         rows: Int,
         width: Int,
         offsets: ImmSpan[Int, _],
@@ -584,14 +584,14 @@ comptime DeviceSegments64 = TypedDeviceSegments[.float64]
 struct DeviceMaskPlan(Movable):
     """Stable device-resident mask compaction with reusable bounded scratch."""
 
-    var _ctx: DeviceContext
+    var _ctx: DeviceContext[]
     var _rows: Int
     var _prefixes: List[DeviceBuffer[.int32]]
     var _totals: List[DeviceBuffer[.int32]]
     var _indices: DeviceBuffer[.int32]
     var _prepared: Bool
 
-    def __init__(out self, ctx: DeviceContext, rows: Int) raises:
+    def __init__(out self, ctx: DeviceContext[], rows: Int) raises:
         """Allocate scan levels and index capacity once; no per-select allocation.
         """
         _require_gpu[.float32](ctx)
@@ -779,7 +779,7 @@ struct DeviceMaskReplay(Movable):
     The buffers and scan scratch stay owned for the graph's lifetime.
     """
 
-    var _ctx: DeviceContext
+    var _ctx: DeviceContext[]
     var _plan: DeviceMaskPlan
     var _mask: DeviceBuffer[.uint8]
     var _source: DeviceBuffer[.float32]
@@ -790,7 +790,7 @@ struct DeviceMaskReplay(Movable):
 
     def __init__(
         out self,
-        ctx: DeviceContext,
+        ctx: DeviceContext[],
         mask: DeviceBuffer[.uint8],
         source: DeviceBuffer[.float32],
         destination: DeviceBuffer[.float32],
@@ -818,17 +818,18 @@ struct DeviceMaskReplay(Movable):
             self._capture()
 
     def _capture(mut self) raises:
-        var scan_mask = self._ctx.compile_function[_scan_block[.uint8, True]]()
-        var scan_counts = self._ctx.compile_function[
-            _scan_block[.int32, False]
-        ]()
-        var add = self._ctx.compile_function[_add_block_offsets]()
-        var compact = self._ctx.compile_function[_compact_indices]()
-        var gather = self._ctx.compile_function[
-            _selected_rows[.float32, False]
-        ]()
-
         def build(mut builder: DeviceGraphBuilder) raises {imm}:
+            var scan_mask = self._ctx.compile_function[
+                _scan_block[.uint8, True]
+            ]()
+            var scan_counts = self._ctx.compile_function[
+                _scan_block[.int32, False]
+            ]()
+            var add = self._ctx.compile_function[_add_block_offsets]()
+            var compact = self._ctx.compile_function[_compact_indices]()
+            var gather = self._ctx.compile_function[
+                _selected_rows[.float32, False]
+            ]()
             var node = builder.add_function(
                 scan_mask,
                 self._mask,

@@ -47,7 +47,7 @@ def check_exact_pack[
     var inferred = unpacking_plan(Span(packed_shape), Span(hints), pattern)
     assert_equal(inferred.unpack(Span(target)), inputs)
     var split = List[T](length=len(wanted), fill=T())
-    var destinations = Array[Span[mut=True, T, origin_of(split)], 3]()
+    var destinations = Array[type_of(Span(split)), 3]()
     var offset = 0
     for i in range(3):
         assert_equal(len(inputs[i]), lengths[i])

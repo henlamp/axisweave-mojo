@@ -79,7 +79,7 @@ def max_einsum_into(
         var ta = TileTensor(a, row_major(shape[0], shape[2]))
         var tb = TileTensor(b, row_major(shape[2], shape[1]))
         var tc = TileTensor(c, row_major(shape[0], shape[1]))
-        matmul[target="cpu"](tc, ta, tb)
+        matmul(tc, ta, tb)
 
 
 struct MaxDeviceEinsum(Movable):
@@ -89,13 +89,13 @@ struct MaxDeviceEinsum(Movable):
     contractions preserve the established DeviceEinsum API and behavior.
     """
 
-    var _ctx: DeviceContext
+    var _ctx: DeviceContext[]
     var _shape: Tuple[Int, Int, Int]
     var _recipe: EinsumRecipe
     var _generic: Optional[DeviceEinsum]
     var _count: Int
 
-    def __init__(out self, ctx: DeviceContext, recipe: EinsumRecipe) raises:
+    def __init__(out self, ctx: DeviceContext[], recipe: EinsumRecipe) raises:
         """Validate once and choose a kernel without uploading unused dense metadata.
         """
         _require_gpu[.float32](ctx)
@@ -146,7 +146,7 @@ struct MaxDeviceEinsum(Movable):
         var ta = TileTensor(a, row_major(m, k))
         var tb = TileTensor(b, row_major(k, n))
         var tc = TileTensor(c, row_major(m, n))
-        matmul[target="gpu"](tc, ta, tb, self._ctx)
+        matmul(tc, ta, tb, self._ctx)
 
 
 def _validate[m: Int, n: Int, k: Int](a: Int, b: Int, c: Int) raises:
@@ -175,7 +175,7 @@ def max_matmul_into[
     var ta = TileTensor(a, row_major[m, k]())
     var tb = TileTensor(b, row_major[k, n]())
     var tc = TileTensor(c, row_major[m, n]())
-    matmul[target="cpu"](tc, ta, tb)
+    matmul(tc, ta, tb)
 
 
 def max_matmul_into[
@@ -205,4 +205,4 @@ def max_matmul_into[
     var ta = TileTensor(a, row_major[m, k]())
     var tb = TileTensor(b, row_major[k, n]())
     var tc = TileTensor(c, row_major[m, n]())
-    matmul[target="gpu"](tc, ta, tb, ctx)
+    matmul(tc, ta, tb, ctx)

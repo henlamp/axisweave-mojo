@@ -312,7 +312,7 @@ def main():
             [
                 f"    var rejected{number} = False",
                 "    try:",
-                f"        var bad = plan({json.dumps(pattern)}, Span(bad_shape{number}), .{operation}, bad_hints{number})",
+                f"        _ = plan({json.dumps(pattern)}, Span(bad_shape{number}), .{operation}, bad_hints{number})",
                 "    except:",
                 f"        rejected{number} = True",
                 f"    assert_true(rejected{number}, {json.dumps('invalid ' + pattern)})",
@@ -363,7 +363,8 @@ def main():
         )
     )
     reject(
-        "reject_dangling_view.mojo", ("origin_of(local)", "cannot implicitly convert")
+        "reject_dangling_view.mojo",
+        ('origin_of(local["element"])', "cannot implicitly convert"),
     )
     print(
         "PASS: compiler rejects a view escaping its source buffer lifetime", flush=True
@@ -374,7 +375,7 @@ def main():
             "reject_static_reduction_view.mojo",
             "A reduction cannot be a static tensor view",
         ),
-        ("reject_static_dangling_view.mojo", "origin_of(source)"),
+        ("reject_static_dangling_view.mojo", 'origin_of(source["element"])'),
     ]:
         reject(name, reason)
     print(

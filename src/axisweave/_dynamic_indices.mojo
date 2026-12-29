@@ -17,9 +17,9 @@ def _validate_indices(
         return
     var row = indices[unsafe_offset=i]
     if row < 0 or row >= rows:
-        Atomic[Int32].max[ordering=Ordering.RELAXED](status, Int32(1))
+        Atomic[Int32].max[ordering=Ordering.relaxed](status, Int32(1))
     else:
-        Atomic[Int32].max[ordering=Ordering.RELAXED](
+        Atomic[Int32].max[ordering=Ordering.relaxed](
             last.unsafe_offset(Int(row)), Int32(i)
         )
 
@@ -63,7 +63,7 @@ def _validate_segments(
     if i > 0:
         invalid = invalid or value < offsets[unsafe_offset=i - 1]
     if invalid:
-        Atomic[Int32].max[ordering=Ordering.RELAXED](status, Int32(1))
+        Atomic[Int32].max[ordering=Ordering.relaxed](status, Int32(1))
 
 
 def _dynamic_segments[

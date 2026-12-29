@@ -83,7 +83,7 @@ def require_gpu_evidence(directory):
             or report.get("hardware_execution") is not True
             or report.get("verified_inputs") != inputs
             or report.get("source_sha256") != source
-            or report.get("mojo", "").split()[:2] != ["Mojo", "1.2.0"]
+            or report.get("mojo", "").split()[:2] != ["Mojo", "1.3.0"]
             or not report.get("device", "").endswith("API: " + backend)
             or not module_build_matches(
                 report.get("module_build"),
@@ -180,8 +180,8 @@ def inspect(artifact, rattler, destination):
     ):
         raise ValueError("Unexpected package metadata")
     if (
-        "mojo-compiler ==1.2.0" not in metadata["depends"]
-        or "max-core ==26.7.0" not in metadata["depends"]
+        "mojo-compiler ==1.3.0" not in metadata["depends"]
+        or "max-core ==26.8.0" not in metadata["depends"]
         or metadata["license"] != "MIT"
     ):
         raise ValueError("Compiler or license metadata mismatch")

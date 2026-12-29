@@ -84,20 +84,20 @@ def main() raises:
     for shape in bad_shapes:
         var rejected = False
         try:
-            var bad = plan("... -> ...", Span(shape))
+            _ = plan("... -> ...", Span(shape))
         except:
             rejected = True
         assert_true(rejected)
     var rejected = False
     try:
-        var bad = plan("a b c -> (a b) c", Span(wanted))
+        _ = plan("a b c -> (a b) c", Span(wanted))
     except:
         rejected = True
     assert_true(rejected)
     hints["a"] = 0
     rejected = False
     try:
-        var ambiguous = plan("(a b c) -> a b c", Span(flat), axes_lengths=hints)
+        _ = plan("(a b c) -> a b c", Span(flat), axes_lengths=hints)
     except:
         rejected = True
     assert_true(rejected)

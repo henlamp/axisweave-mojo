@@ -43,7 +43,7 @@ NVIDIA requires cuBLAS.
 It also compiles for AMD (gfx942, gfx1100, gfx1201), but has not been run or
 timed there. The device plans above remain Metal and CUDA only.
 
-Version 0.2.0 targets Mojo 1.2.0 and MAX Core 26.7.0 on macOS ARM64 and Linux x86-64.
+Development targets Mojo 1.3.0 and MAX Core 26.8.0 on macOS ARM64 and Linux x86-64.
 
 [API](docs/libraries/axisweave.md) · [GPU example](examples/gpu_sensor_features.mojo) ·
 [Compatibility](docs/COMPATIBILITY.md) · [Tests](docs/VALIDATION.md).

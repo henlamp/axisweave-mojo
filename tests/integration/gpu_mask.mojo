@@ -17,7 +17,7 @@ def _make_mask(mask: Pointer[UInt8, MutAnyOrigin], rows: Int32, mode: Int32):
         )
 
 
-def check(ctx: DeviceContext, rows: Int) raises:
+def check(ctx: DeviceContext[], rows: Int) raises:
     var plan = DeviceMaskPlan(ctx, rows)
     var mask = ctx.enqueue_create_buffer[.uint8](rows)
     var indices = ctx.enqueue_create_buffer[.int32](rows)

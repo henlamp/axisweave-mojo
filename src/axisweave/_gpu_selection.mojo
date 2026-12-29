@@ -19,7 +19,7 @@ def _scan_block[
     var lane = thread_idx.x
     var index = global_idx.x
     var shared = stack_allocation[
-        SCAN_BLOCK, Int32, address_space=AddressSpace.SHARED
+        SCAN_BLOCK, Int32, address_space=AddressSpace.shared
     ]()
     var value = Int32(0)
     if index < Int(size):

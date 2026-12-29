@@ -1,5 +1,5 @@
 """Element preservation and validation before any caller-buffer write."""
-from std.collections import Array, ImmSpan, List, Span
+from std.collections import Array, List, Span
 from std.origin import MutUntrackedOrigin
 from std.testing import assert_equal, assert_true
 from axisweave import packing_plan, rearrange_view, StaticRecipe
@@ -60,7 +60,7 @@ def main() raises:
     var packed = recipe.pack(Span(inputs))
     var split = List[Bool](length=6, fill=True)
     var before = split.copy()
-    var destinations = Array[Span[mut=True, Bool, origin_of(split)], 2]()
+    var destinations = Array[type_of(Span(split)), 2]()
     destinations[0] = Span(split)[:2]
     destinations[1] = Span(split)[2:5]
     rejected = False
@@ -113,13 +113,13 @@ def main() raises:
     assert_equal(wrong, List[Bool](length=5, fill=True))
     rejected = False
     try:
-        var invalid = dynamic[len(dynamic)]
+        _ = dynamic[len(dynamic)]
     except:
         rejected = True
     assert_true(rejected)
     rejected = False
     try:
-        var invalid = static[-1]
+        _ = static[-1]
     except:
         rejected = True
     assert_true(rejected)
@@ -144,8 +144,8 @@ def main() raises:
     assert_equal(copied[0].identifier, records[0].identifier)
     assert_equal(copied[1].valid, False)
     var record_shapes: List[List[Int]] = [[2]]
-    var borrowed = Array[ImmSpan[Sample, origin_of(records)], 1]()
-    borrowed[0] = Span(records)
+    var borrowed = Array[type_of(Span(records).as_imm()), 1]()
+    borrowed[0] = Span(records).as_imm()
     var record_plan = packing_plan(Span(record_shapes), "*")
     var record_pack = record_plan.pack(Span(borrowed))
     assert_equal(record_pack[0].identifier, records[0].identifier)

@@ -245,11 +245,20 @@ def main():
     reject("reject_operand_mutation.mojo", "must be mutable")
     reject("reject_operand_lifetime.mojo", "cannot implicitly convert")
     reject("reject_unpack_output_lifetime.mojo", "cannot implicitly convert")
-    reject("reject_view_shape_lifetime.mojo", "cannot implicitly convert")
-    reject("reject_pack_shape_lifetime.mojo", "cannot implicitly convert")
+    reject(
+        "reject_view_shape_lifetime.mojo",
+        ("lacking evidence to prove correctness", "ImmUntrackedOrigin"),
+    )
+    reject(
+        "reject_pack_shape_lifetime.mojo",
+        ("lacking evidence to prove correctness", "ImmUntrackedOrigin"),
+    )
     reject("reject_borrowed_shape_mutation.mojo", "must be mutable")
     reject("reject_unpack_lifetime.mojo", "cannot implicitly convert")
-    reject("reject_recipe_shape_lifetime.mojo", "cannot implicitly convert")
+    reject(
+        "reject_recipe_shape_lifetime.mojo",
+        ("lacking evidence to prove correctness", "ImmUntrackedOrigin"),
+    )
     reject("reject_recipe_shape_mutation.mojo", "must be mutable")
     benchmark = json.loads(
         run(

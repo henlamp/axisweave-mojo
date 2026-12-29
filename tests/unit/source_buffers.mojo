@@ -1,5 +1,5 @@
 """Borrowed operand lifetimes, overlapping buffers and validation before writes."""
-from std.collections import Array, ImmSpan, List, Span
+from std.collections import Array, List, Span
 from std.origin import MutUntrackedOrigin
 from std.testing import assert_equal, assert_true
 from axisweave import packing_plan, einsum_plan, mix_plan, rearrange_view
@@ -11,7 +11,7 @@ def main() raises:
         9223372036854775807,
         -9007199254740993,
     ]
-    var integer_buffers: Array[ImmSpan[Int64, origin_of(exact)], 1] = [
+    var integer_buffers: Array[type_of(Span(exact).as_imm()), 1] = [
         Span(exact).as_imm()
     ]
     var integer_shapes: List[List[Int]] = [[3]]
@@ -20,7 +20,7 @@ def main() raises:
         exact,
     )
     var storage: List[Float32] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
-    var inputs: Array[ImmSpan[Float32, origin_of(storage)], 2] = [
+    var inputs: Array[type_of(Span(storage).as_imm()), 2] = [
         Span(storage).as_imm()[:6],
         Span(storage).as_imm()[6:],
     ]
@@ -32,13 +32,13 @@ def main() raises:
     recipe.pack_into(Span(inputs), Span(out))
     assert_equal(out, wanted)
     var split = List[Float32](length=12, fill=0)
-    var targets = Array[Span[mut=True, Float32, origin_of(split)], 2]()
+    var targets = Array[type_of(Span(split)), 2]()
     targets[0] = Span(split)[:6]
     targets[1] = Span(split)[6:]
     recipe.unpack_into(Span(out), Span(targets))
     assert_equal(split, storage)
     var bad = List[Float32](length=11, fill=19)
-    var bad_targets = Array[Span[mut=True, Float32, origin_of(bad)], 2]()
+    var bad_targets = Array[type_of(Span(bad)), 2]()
     bad_targets[0] = Span(bad)[:6]
     bad_targets[1] = Span(bad)[6:]
     var rejected = False
@@ -48,7 +48,7 @@ def main() raises:
         rejected = True
     assert_true(rejected)
     assert_equal(bad, List[Float32](length=11, fill=19))
-    var collision = Array[Span[mut=True, Float32, origin_of(bad)], 2]()
+    var collision = Array[type_of(Span(bad)), 2]()
     collision[0] = Span(bad)[:6]
     collision[1] = Span(bad)[5:]
     rejected = False
@@ -81,7 +81,7 @@ def main() raises:
     assert_true(rejected)
     var unchanged: List[Float32] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
     assert_equal(storage, unchanged)
-    var invalid: Array[ImmSpan[Float32, origin_of(storage)], 2] = [
+    var invalid: Array[type_of(Span(storage).as_imm()), 2] = [
         Span(storage).as_imm()[:6],
         Span(storage).as_imm()[7:],
     ]
@@ -184,7 +184,7 @@ def main() raises:
     assert_equal(untouched, List[Float32](length=4, fill=23))
     rejected = False
     try:
-        var invalid_bias = mix_plan(
+        _ = mix_plan(
             Span(contract_shapes[0]),
             Span(contract_shapes[1]),
             "row dim, dim column -> row column",

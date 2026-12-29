@@ -1,6 +1,6 @@
 # Validation
 
-Run with Mojo 1.2.0 on the target platform:
+Run with Mojo 1.3.0 on the target platform:
 
 ```sh
 uv run python tools/check_all.py
@@ -40,6 +40,6 @@ Run `uv run mojo run --Werror -I src benchmarks/max_matmul_benchmark.mojo` for a
 generic-einsum/MAX matmul comparison on the current device.
 `benchmarks/gpu_mask_benchmark.mojo` compares separate and fused gather/affine;
 `benchmarks/gpu_dynamic_benchmark.mojo` separates metadata preparation and execution.
-`uv run --with max==26.7.0 python tools/check_max_graph.py` checks the registered
+`uv run --with max==26.8.0 python tools/check_max_graph.py` checks the registered
 operator on CPU and the available GPU against NumPy, including invalid indices.
 Pass `--extension PATH` to test a precompiled Axisweave module.

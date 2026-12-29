@@ -24,7 +24,7 @@ def main() raises:
     recipe._data.output_axes[65] = 64
     var rejected = False
     try:
-        var result = execute(recipe, Span(values))
+        _ = execute(recipe, Span(values))
     except e:
         rejected = "duplicate" in String(e)
     assert_true(rejected)
@@ -128,7 +128,7 @@ def main() raises:
     var invalid_shapes: List[List[Int]] = [[2, 3], [4, 2]]
     rejected = False
     try:
-        var bad = einsum_plan(
+        _ = einsum_plan(
             Span(invalid_shapes), "row dim, dim col -> row col"
         )
     except e:
@@ -142,7 +142,7 @@ def main() raises:
     ]:
         rejected = False
         try:
-            var bad = packing_plan(Span(shapes), bad_pattern)
+            _ = packing_plan(Span(shapes), bad_pattern)
         except:
             rejected = True
         assert_true(rejected)
@@ -150,7 +150,7 @@ def main() raises:
     var bad_hints: List[List[Int]] = [[-1], [-1]]
     rejected = False
     try:
-        var bad = unpacking_plan(Span(packed_shape), Span(bad_hints), "b * c")
+        _ = unpacking_plan(Span(packed_shape), Span(bad_hints), "b * c")
     except:
         rejected = True
     assert_true(rejected)
@@ -158,7 +158,7 @@ def main() raises:
     for bad in [String("a a"), String("... ..."), String("a"), String("1 a")]:
         rejected = False
         try:
-            var parsed = parse_shape(Span(simple_shape), bad)
+            _ = parse_shape(Span(simple_shape), bad)
         except:
             rejected = True
         assert_true(rejected)

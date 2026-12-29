@@ -3,5 +3,4 @@ from axisweave import StaticRecipe
 
 
 def main():
-    var invalid = StaticRecipe["(a b) -> a b", 7, axes="b=2"]()
-    print(invalid.output_size)
+    print(StaticRecipe["(a b) -> a b", 7, axes="b=2"].output_size)

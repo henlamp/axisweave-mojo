@@ -326,8 +326,8 @@ from axisweave import packing_plan
 
 
 def main() raises:
-    var first: List[Float32] = [1, 2, 3]
-    var second: List[Float32] = [4, 5]
+    var first: Array[Float32, 3] = [1, 2, 3]
+    var second: Array[Float32, 2] = [4, 5]
     var buffers: Array[ImmSpan[Float32, origin_of(first, second)], 2] = [
         ImmSpan[Float32, origin_of(first, second)](first),
         ImmSpan[Float32, origin_of(first, second)](second),

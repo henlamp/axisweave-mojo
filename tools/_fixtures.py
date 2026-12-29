@@ -41,11 +41,8 @@ def typed_list(values, scalar):
 
 def borrowed(scalar, count):
     return (
-        f"var operands: Array[ImmSpan[{scalar}, origin_of(inputs[0])], {count}] = ["
-        + ",".join(
-            f"ImmSpan[{scalar}, origin_of(inputs[0])](inputs[{i}])"
-            for i in range(count)
-        )
+        f"var operands: Array[type_of(ImmSpan(inputs[0])), {count}] = ["
+        + ",".join(f"ImmSpan(inputs[{i}])" for i in range(count))
         + "]"
     )
 

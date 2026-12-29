@@ -68,7 +68,7 @@ struct PackRecipe(Copyable):
 
     def output_shape(self) -> Span[Int, origin_of(self._shape)]:
         """Borrow the packed tensor dimensions."""
-        return Span(self._shape)
+        return Span(self._shape).unsafe_origin_cast[origin_of(self._shape)]()
 
     def input_shape(
         self, index: Int
@@ -76,7 +76,9 @@ struct PackRecipe(Copyable):
         """Borrow one input's immutable dimensions for the plan lifetime."""
         if index < 0 or index >= len(self._inputs):
             raise Error("Packing input index out of range")
-        return Span(self._inputs[index])
+        return Span(self._inputs[index]).unsafe_origin_cast[
+            origin_of(self._inputs[index])
+        ]()
 
     def packed_shapes(self) raises -> List[List[Int]]:
         """Copy the dimensions matched by * in each input."""
@@ -352,8 +354,7 @@ def packing_plan(
     var after = axes[1]
     if len(shapes) == 0 or len(shapes[0]) < before + after:
         raise Error("Packing requires inputs matching the pattern rank")
-    var first = Span(shapes[0])
-    var shape = List(first[:before])
+    var shape = List(Span(shapes[0])[:before])
     var packed = 0
     for dims in shapes:
         if len(dims) < before + after:
@@ -363,6 +364,7 @@ def packing_plan(
             raise Error("Packed axis length overflows Int")
         packed += size
     shape.append(packed)
+    var first = Span(shapes[0])
     for i in range(len(first) - after, len(first)):
         shape.append(first[i])
     return PackRecipe(List(shapes), shape^, before, after)

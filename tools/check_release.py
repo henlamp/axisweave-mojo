@@ -97,11 +97,11 @@ class ReleaseContracts(unittest.TestCase):
                         "hardware_execution": True,
                         "verified_inputs": manifest,
                         "source_sha256": "b" * 64,
-                        "mojo": "Mojo 1.2.0 (2016d0cd)",
+                        "mojo": "Mojo 1.3.0 (2016d0cd)",
                         "device": "DEVICE: test API: " + backend,
                         "compiled_module_sha256": "c" * 64,
                         "module_build": {
-                            "compiler": "Mojo 1.2.0 (2016d0cd)",
+                            "compiler": "Mojo 1.3.0 (2016d0cd)",
                             "source_sha256": "b" * 64,
                             "files": manifest,
                             "package_sha256": "c" * 64,
@@ -150,7 +150,7 @@ class ReleaseContracts(unittest.TestCase):
             root = Path(temp)
             module = root / "axisweave.mojoc"
             module.write_bytes(b"fixture")
-            compiler = "Mojo 1.2.0 (test)"
+            compiler = "Mojo 1.3.0 (test)"
             record = {
                 "source_sha256": source_hash("axisweave"),
                 "files": source_manifest("axisweave"),

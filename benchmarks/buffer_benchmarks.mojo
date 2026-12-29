@@ -32,11 +32,9 @@ def main() raises:
                     iteration % 7
                 ) * Float32(0.001)
                 if borrowed:
-                    var spans: Array[
-                        ImmSpan[Float32, origin_of(inputs[0])], 2
-                    ] = [
-                        ImmSpan[Float32, origin_of(inputs[0])](inputs[0]),
-                        ImmSpan[Float32, origin_of(inputs[0])](inputs[1]),
+                    var spans: Array[type_of(ImmSpan(inputs[0])), 2] = [
+                        ImmSpan(inputs[0]),
+                        ImmSpan(inputs[1]),
                     ]
                     contraction.execute_into(Span(spans), Span(product))
                     packing.pack_into(Span(spans), Span(packed))

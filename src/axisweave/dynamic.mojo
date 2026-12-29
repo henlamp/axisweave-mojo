@@ -19,11 +19,11 @@ from ._dynamic_indices import (
 
 
 struct _Validation(Movable):
-    var ctx: DeviceContext
+    var ctx: DeviceContext[]
     var status: DeviceBuffer[.int32]
     var prepared: Bool
 
-    def __init__(out self, ctx: DeviceContext) raises:
+    def __init__(out self, ctx: DeviceContext[]) raises:
         self.ctx = ctx
         self.status = ctx.enqueue_create_buffer[.int32](1)
         self.prepared = False
@@ -56,7 +56,7 @@ struct DeviceIndexPlan(Movable):
     var _indices: DeviceBuffer[.int32]
     var _last: DeviceBuffer[.int32]
 
-    def __init__(out self, ctx: DeviceContext, rows: Int, count: Int) raises:
+    def __init__(out self, ctx: DeviceContext[], rows: Int, count: Int) raises:
         """Allocate fixed row/index capacities and reusable mapping buffers."""
         _require_gpu[.float32](ctx)
         if min(rows, count) < 0 or max(rows, count) > 2147483647:
@@ -157,7 +157,9 @@ struct DeviceSegmentPlan(Movable):
     var _segments: Int
     var _offsets: DeviceBuffer[.int32]
 
-    def __init__(out self, ctx: DeviceContext, rows: Int, segments: Int) raises:
+    def __init__(
+        out self, ctx: DeviceContext[], rows: Int, segments: Int
+    ) raises:
         """Allocate offset capacity once; offsets include zero and final row count.
         """
         _require_gpu[.float32](ctx)

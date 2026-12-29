@@ -45,9 +45,7 @@ def check_pack[
     var borrowed_joint = pack(operands, Span(shapes), pattern)
     check(Span(borrowed_joint[0]), Span(wanted))
     var split = List[Scalar[dtype]](length=len(wanted), fill=0)
-    var outputs = Array[
-        Span[mut=True, Scalar[dtype], origin_of(split)], count
-    ]()
+    var outputs = Array[type_of(Span(split)), count]()
     var offset = 0
     for i in range(count):
         outputs[i] = Span(split)[offset : offset + len(expected[i])]

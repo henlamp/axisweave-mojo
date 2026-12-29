@@ -8,7 +8,7 @@ from axisweave.gpu import DeviceTransform, DeviceEinsum
 from gpu_references import upload, check, check_value
 
 
-def pending(ctx: DeviceContext) raises -> DeviceBuffer[.float32]:
+def pending(ctx: DeviceContext[]) raises -> DeviceBuffer[.float32]:
     var shape: List[Int] = [2, 3]
     var source: List[Float32] = [1, 2, 3, 4, 5, 6]
     var input = upload(ctx, Span(source))

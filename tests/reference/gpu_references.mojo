@@ -49,7 +49,7 @@ def check(
             check_value(host[i], expected[i], String(label, " element ", i))
 
 
-def transformations(ctx: DeviceContext, path: String) raises:
+def transformations(ctx: DeviceContext[], path: String) raises:
     var text: String
     with open(path, "r") as input:
         text = input.read()
@@ -123,7 +123,7 @@ def transformations(ctx: DeviceContext, path: String) raises:
     )
 
 
-def contractions(ctx: DeviceContext, path: String) raises:
+def contractions(ctx: DeviceContext[], path: String) raises:
     var text: String
     with open(path, "r") as input:
         text = input.read()
@@ -163,6 +163,6 @@ def contractions(ctx: DeviceContext, path: String) raises:
 def main() raises:
     var ctx = DeviceContext()
     assert_true(ctx.api() == "metal" or ctx.api() == "cuda")
-    print("DEVICE:", ctx.name(), "API:", ctx.api())
+    print("DEVICE:", ctx.device().get_name(), "API:", ctx.api())
     transformations(ctx, argv()[1])
     contractions(ctx, argv()[2])

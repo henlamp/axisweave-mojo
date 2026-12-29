@@ -8,7 +8,7 @@ from axisweave.max_ops import MaxDeviceEinsum, max_einsum_into
 
 
 def check(
-    ctx: DeviceContext,
+    ctx: DeviceContext[],
     pattern: String,
     shapes: List[List[Int]],
     count: Int,

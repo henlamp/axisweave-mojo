@@ -27,8 +27,8 @@ def compare[Side: Int, Patch: Int]() raises:
     comptime count = Side * Side * 3
     var source = List[Float32](length=count, fill=1)
     var output = List[Float32](length=count, fill=0)
-    var recipe = Float64.MAX
-    var hand = Float64.MAX
+    var recipe = Float64.max
+    var hand = Float64.max
     for _ in range(50):
         recipe = min(
             recipe, sample[recipe_index[Side, Patch], count](source, output)

@@ -9,10 +9,10 @@ def occurrences(text: String, needle: String) -> Int:
     var start = 0
     while True:
         var index = text.find(needle, start)
-        if index < 0:
+        if not index:
             return count
         count += 1
-        start = index + needle.byte_length()
+        start = index.value() + needle.byte_length()
 
 
 def main() raises:

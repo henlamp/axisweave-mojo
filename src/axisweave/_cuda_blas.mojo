@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: 2026 henlamp
 # SPDX-License-Identifier: MIT
-"""Check MAX 26.7's CUDA BLAS dependencies before invoking its kernels."""
+"""Check MAX 26.8's CUDA BLAS dependencies before invoking its kernels."""
 from std.ffi import OwnedDLHandle, _Global
 from std.collections import Optional
 from max.gpu.host import DeviceContext
@@ -75,7 +75,7 @@ def _load_runtime() -> _BlasRuntime:
 
 # The compiler is pinned; use the same one-time process-global facility as MAX.
 # No mutable access after initialization; handles remain loaded for the process.
-comptime _CUDA_BLAS = _Global["axisweave_cuda_blas_26_7", _load_runtime]
+comptime _CUDA_BLAS = _Global["axisweave_cuda_blas_26_8", _load_runtime]
 
 
 def _require_cuda_blas(ctx: DeviceContext) raises:

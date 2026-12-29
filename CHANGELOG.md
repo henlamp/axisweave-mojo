@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+Mojo 1.3.0 and MAX Core 26.8.0.
 `StaticRecipe.source_index` and `batched_source_index` expose the compile-time
 index math for caller-launched kernels, including reductions and an outermost
 batch axis sized at run time. Compile checks cover NVIDIA, AMD and Apple targets;

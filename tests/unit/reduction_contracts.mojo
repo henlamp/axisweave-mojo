@@ -49,7 +49,7 @@ def main() raises:
     assert_equal(row[2], Float64(6))
     var bad_row = False
     try:
-        var invalid = ReductionValues(Span(source), recipe, 2)
+        _ = ReductionValues(Span(source), recipe, 2)
     except:
         bad_row = True
     assert_true(bad_row)

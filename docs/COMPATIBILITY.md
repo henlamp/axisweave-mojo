@@ -1,6 +1,6 @@
 # Compatibility
 
-The development source API targets Axisweave on Mojo 1.2.0, macOS ARM64
+The development source API targets Axisweave on Mojo 1.3.0, macOS ARM64
 and Linux x86-64. The compiler version is an exact dependency. A `.mojoc`
 artifact belongs to the compiler that built it; another compiler needs a rebuild
 and its own acceptance run.
@@ -82,7 +82,7 @@ API and can be called from caller-launched kernels. Compilation is checked for s
 gfx942, gfx1100, gfx1201 and apple-m4. AMD has compilation checks only: no
 execution or run time has been measured, and Axisweave has no HIP device plans.
 
-GPU execution requires matching MAX Core (26.7.0 for Mojo 1.2.0), Metal or CUDA.
+GPU execution requires matching MAX Core (26.8.0 for Mojo 1.3.0), Metal or CUDA.
 On CUDA, MAX matmul additionally requires a compatible cuBLAS shared library
 on the runtime library search path. Dense MAX plans check the dependency before
 execution; generic Axisweave kernels do not require it.

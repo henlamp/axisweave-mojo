@@ -68,7 +68,9 @@ struct EinsumRecipe(Copyable):
 
     def output_shape(self) -> Span[Int, origin_of(self._sizes)]:
         """Borrow the output dimensions in pattern order."""
-        return Span(self._sizes)[: self._output_rank]
+        return Span(self._sizes)[: self._output_rank].unsafe_origin_cast[
+            origin_of(self._sizes)
+        ]()
 
     def _extents(self) raises -> Tuple[Int, Int]:
         if (

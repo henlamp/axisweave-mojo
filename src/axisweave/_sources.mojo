@@ -15,7 +15,7 @@ trait _Sources(Deinitable, ImplicitlyCopyable, Sized):
 
     def pointer(
         self, index: Int
-    ) -> ImmPointer[Scalar[Self.dtype], ImmutAnyOrigin]:
+    ) -> ImmPointer[Scalar[Self.dtype], ImmAnyOrigin]:
         ...
 
     def load[
@@ -42,11 +42,11 @@ struct _OwnedSources[element_dtype: DType, origin: Origin[mut=False]](_Sources):
 
     def pointer(
         self, index: Int
-    ) -> ImmPointer[Scalar[Self.dtype], ImmutAnyOrigin]:
+    ) -> ImmPointer[Scalar[Self.dtype], ImmAnyOrigin]:
         return (
             self.buffers[index]
             .unsafe_ptr()
-            .unsafe_origin_cast[ImmutAnyOrigin]()
+            .unsafe_origin_cast[ImmAnyOrigin]()
         )
 
     def load[
@@ -85,11 +85,11 @@ struct _BorrowedSources[
 
     def pointer(
         self, index: Int
-    ) -> ImmPointer[Scalar[Self.dtype], ImmutAnyOrigin]:
+    ) -> ImmPointer[Scalar[Self.dtype], ImmAnyOrigin]:
         return (
             self.buffers[index]
             .unsafe_ptr()
-            .unsafe_origin_cast[ImmutAnyOrigin]()
+            .unsafe_origin_cast[ImmAnyOrigin]()
         )
 
     def load[
@@ -127,10 +127,10 @@ struct _PairSources[
 
     def pointer(
         self, index: Int
-    ) -> ImmPointer[Scalar[Self.dtype], ImmutAnyOrigin]:
+    ) -> ImmPointer[Scalar[Self.dtype], ImmAnyOrigin]:
         if index == 0:
-            return self.left.unsafe_ptr().unsafe_origin_cast[ImmutAnyOrigin]()
-        return self.right.unsafe_ptr().unsafe_origin_cast[ImmutAnyOrigin]()
+            return self.left.unsafe_ptr().unsafe_origin_cast[ImmAnyOrigin]()
+        return self.right.unsafe_ptr().unsafe_origin_cast[ImmAnyOrigin]()
 
     def load[
         width: Int

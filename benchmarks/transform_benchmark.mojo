@@ -28,8 +28,8 @@ def compare[
     var recipe = plan(String(pattern), Span(shape), operation, lengths)
     var source = List[Float32](length=Recipe.input_size, fill=1)
     var output = List[Float32](length=Recipe.output_size, fill=0)
-    var fixed = Float64.MAX
-    var dynamic = Float64.MAX
+    var fixed = Float64.max
+    var dynamic = Float64.max
     for _ in range(300):
         var start = perf_counter_ns()
         Recipe().execute_into[reduction](Span(source), Span(output))

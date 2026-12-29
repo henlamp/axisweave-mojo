@@ -5,7 +5,7 @@ from axisweave import plan
 from axisweave.gpu import DeviceTransform
 
 
-def escaped(ctx: DeviceContext) raises -> Span[Int, ImmUntrackedOrigin]:
+def escaped(ctx: DeviceContext[]) raises -> Span[Int, ImmUntrackedOrigin]:
     var dims: List[Int] = [2, 3]
     var recipe = DeviceTransform(ctx, plan("a b -> b a", Span(dims)))
     return recipe.output_shape()

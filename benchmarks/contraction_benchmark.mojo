@@ -15,7 +15,7 @@ def sample(pattern: String, left: List[Int], right: List[Int]) raises:
             size *= length
         inputs.append(List[Float32](length=size, fill=0.5))
     var output = recipe.execute(Span(inputs))
-    var best = Float64.MAX
+    var best = Float64.max
     for _ in range(20):
         var start = perf_counter_ns()
         recipe.execute_into(Span(inputs), Span(output))

@@ -58,7 +58,7 @@ def main() raises:
     else:
         print(
             "PASS:",
-            ctx.name(),
+            ctx.device().get_name(),
             "sensor patches -> projection -> mean;",
             len(values),
             "CPU-checked outputs",

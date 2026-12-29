@@ -295,11 +295,15 @@ struct TransformRecipe(Copyable):
 
     def input_shape(self) -> Span[Int, origin_of(self._data.input_shape)]:
         """Borrow the input dimensions without exposing mutable storage."""
-        return Span(self._data.input_shape)
+        return Span(self._data.input_shape).unsafe_origin_cast[
+            origin_of(self._data.input_shape)
+        ]()
 
     def output_shape(self) -> Span[Int, origin_of(self._data.output_shape)]:
         """Borrow the output dimensions for this recipe's lifetime."""
-        return Span(self._data.output_shape)
+        return Span(self._data.output_shape).unsafe_origin_cast[
+            origin_of(self._data.output_shape)
+        ]()
 
     def input_size(self) -> Int:
         """Number of logical input elements."""
