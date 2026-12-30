@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.1
 
 Mojo 1.3.0 and MAX Core 26.8.0.
 `StaticRecipe.source_index` and `batched_source_index` expose the compile-time

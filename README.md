@@ -40,8 +40,8 @@ NVIDIA requires cuBLAS.
 
 `StaticRecipe` and `StaticEinsum` provide compile-time index math for
 [your own kernels](docs/libraries/axisweave.md#staticrecipe-in-your-own-kernel).
-It also compiles for AMD (gfx942, gfx1100, gfx1201), but has not been run or
-timed there. The device plans above remain Metal and CUDA only.
+Generic device plans accept HIP contexts. AMD targets gfx942, gfx1100 and
+gfx1201 compile; hardware execution remains unverified.
 
 Development targets Mojo 1.3.0 and MAX Core 26.8.0 on macOS ARM64 and Linux x86-64.
 
