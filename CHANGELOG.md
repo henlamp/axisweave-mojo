@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.2
+
+Clarify upstream attribution and document Modular trademarks.
+
 ## 0.2.1
 
 Mojo 1.3.0 and MAX Core 26.8.0.
